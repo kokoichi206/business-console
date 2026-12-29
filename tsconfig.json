@@ -5,6 +5,8 @@
     "jsx": "react-jsx",
     "types": ["node", "vite/client"],
     "strict": true,
+    "allowJs": true,
+    "checkJs": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true,
     "noUnusedLocals": true,
@@ -15,5 +17,12 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["apps", "shared", "tests", "playwright.config.ts"]
+  "exclude": ["**/dist/**"],
+  "include": [
+    "apps",
+    "shared",
+    "tests",
+    "playwright.config.ts",
+    "eslint.config.ts"
+  ]
 }

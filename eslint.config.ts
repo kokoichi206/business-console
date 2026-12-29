@@ -1,5 +1,7 @@
 import ts from "typescript-eslint";
-const requireParsedJson = {
+import { AST_NODE_TYPES, type TSESLint } from "@typescript-eslint/utils";
+const requireParsedJson: TSESLint.RuleModule<"parse", []> = {
+  defaultOptions: [],
   meta: {
     type: "problem",
     schema: [],
@@ -9,12 +11,20 @@ const requireParsedJson = {
   },
   create(context) {
     return {
-      "AwaitExpression[argument.callee.property.name='json']"(node) {
+      AwaitExpression(node) {
+        const call = node.argument;
+        if (
+          call.type !== AST_NODE_TYPES.CallExpression ||
+          call.callee.type !== AST_NODE_TYPES.MemberExpression ||
+          call.callee.property.type !== AST_NODE_TYPES.Identifier ||
+          call.callee.property.name !== "json"
+        )
+          return;
         const declaration = node.parent;
         if (
-          declaration.type === "VariableDeclarator" &&
+          declaration.type === AST_NODE_TYPES.VariableDeclarator &&
           declaration.id.typeAnnotation?.typeAnnotation.type ===
-            "TSUnknownKeyword"
+            AST_NODE_TYPES.TSUnknownKeyword
         )
           return;
         context.report({ node, messageId: "parse" });
@@ -22,7 +32,7 @@ const requireParsedJson = {
     };
   },
 };
-export default ts.config(
+export default [
   {
     ignores: [
       "**/dist/**",
@@ -32,9 +42,12 @@ export default ts.config(
       "test-results/**",
     ],
   },
+  ...ts.configs.recommendedTypeChecked.map((config) => ({
+    ...config,
+    files: ["**/*.ts", "**/*.tsx"],
+  })),
   {
     files: ["**/*.ts", "**/*.tsx"],
-    extends: [ts.configs.recommendedTypeChecked],
     languageOptions: { parserOptions: { projectService: true } },
     plugins: {
       console: { rules: { "require-parsed-json": requireParsedJson } },
@@ -49,4 +62,4 @@ export default ts.config(
       ],
     },
   },
-);
+] satisfies TSESLint.FlatConfig.ConfigArray;
