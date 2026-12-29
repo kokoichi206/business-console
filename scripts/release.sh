@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+: "${CLOUDFLARE_API_TOKEN:?}" "${CLOUDFLARE_ACCOUNT_ID:?}" "${TF_VAR_owner:?}" "${TF_VAR_hostname:?}" "${ACCESS_TEAM:?}" "${AWS_ACCESS_KEY_ID:?}" "${AWS_SECRET_ACCESS_KEY:?}"
+export TF_VAR_account_id="$CLOUDFLARE_ACCOUNT_ID"
+export AWS_ENDPOINT_URL_S3="https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com"
+work=$(mktemp -d)
+trap 'rm -rf "$work"; rm -f .env.deploy.json' EXIT
+# 公開ログに認証先やリソース ID を残さない。
+run() {
+  echo "$1"
+  shift
+  if ! "$@" >"$work/log" 2>&1; then
+    echo "実行失敗。非公開の環境で同じコマンドを確認してください。" >&2
+    exit 1
+  fi
+}
+run init terraform -chdir=infra init -input=false -lockfile=readonly
+run plan terraform -chdir=infra plan -input=false -out="$work/release.tfplan"
+terraform -chdir=infra show -json "$work/release.tfplan" |
+  jq -e 'all(.resource_changes[]?; .change.actions | index("delete") == null)' >/dev/null
+run apply terraform -chdir=infra apply -input=false "$work/release.tfplan"
+terraform -chdir=infra output -json >"$work/outputs"
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY TF_VAR_owner
+jq --slurpfile outputs "$work/outputs" '
+  $outputs[0] as $o |
+  .d1_databases[0].database_id=$o.database.value |
+  .routes=[{pattern:env.TF_VAR_hostname,custom_domain:true}] |
+  .vars={TEAM:env.ACCESS_TEAM, OWNER_AUD:$o.audiences.value.owner, AGENT_AUD:$o.audiences.value.agent, CLIENT_ID:$o.client_id.value, REVISION:env.GITHUB_SHA}
+' wrangler.json >.env.deploy.json
+run migrate npx wrangler d1 migrations apply business-console --remote --config .env.deploy.json
+run deploy npx wrangler deploy --config .env.deploy.json
+unset CLOUDFLARE_API_TOKEN
+jq -r '"CF-Access-Client-Id: "+.client_id.value,"CF-Access-Client-Secret: "+.client_secret.value' "$work/outputs" > "$work/headers"
+for _ in {1..12}; do
+  if [[ $(curl -s -o /dev/null -w '%{http_code}' "https://$TF_VAR_hostname/") == 302 ]] &&
+    curl -fs -H @"$work/headers" "https://$TF_VAR_hostname/agent/status" | jq -e '.revision==env.GITHUB_SHA' >/dev/null; then
+    echo "Access と稼働中のリビジョンを確認しました"
+    exit 0
+  fi
+  sleep 5
+done
+exit 1
