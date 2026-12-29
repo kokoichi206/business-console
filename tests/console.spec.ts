@@ -112,3 +112,70 @@ test("タブ切り替えと履歴移動で文書と公開記録を再取得し�
   await expect(nav.getByText("全体")).toHaveAttribute("aria-current", "page");
   expect(requests).toEqual(["/", "/api/publications"]);
 });
+test("ゲームの分析は本人に限定し異なるサイトからの更新を拒否する", async ({
+  request,
+}) => {
+  const headers = { "Cf-Access-Jwt-Assertion": "agent" };
+  expect((await request.get("/api/analytics", { headers })).status()).toBe(403);
+  expect((await request.get("/agent/analytics", { headers })).status()).toBe(
+    404,
+  );
+  expect(
+    (
+      await request.post("/api/analytics/sync", {
+        headers: { Origin: "https://example.org" },
+        data: {},
+      })
+    ).status(),
+  ).toBe(403);
+  expect(
+    (
+      await request.post("/api/analytics/launch", {
+        headers: { Origin: "http://127.0.0.1:8791" },
+        data: { path: "/demo", launched: 999999999999999 },
+      })
+    ).status(),
+  ).toBe(400);
+});
+test("比較の時間範囲と流入経路を切り替える", async ({ page }) => {
+  const when = Date.parse("2026-11-02T12:00:00+09:00");
+  const game = "/demo";
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({
+      json: {
+        days: [
+          {
+            day: "2026-11-02",
+            fetched: when + 12 * 3600000,
+            points: [
+              [when, game, "Direct", 3],
+              [when + 4 * 3600000, game, "Organic Search", 7],
+            ],
+          },
+          { day: "2026-11-01", fetched: when + 12 * 3600000, points: [] },
+        ],
+        launches: [{ path: game, launched: when }],
+        running: false,
+        error: null,
+      },
+    }),
+  );
+  await page.goto("/games?window=3");
+  const row = page.locator("button.game");
+  await expect(row.locator("b")).toHaveText("7");
+  await expect(page.getByText("Organic Search")).toBeVisible();
+  await page.getByLabel("比較方法").selectOption("launch");
+  await expect(row.locator("b")).toHaveText("3");
+  await expect(page.getByText("Direct")).toBeVisible();
+  await page.getByLabel("比較時間").selectOption("6");
+  await page.reload();
+  await expect(row.locator("b")).toHaveText("10");
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.getBoundingClientRect().width,
+    ),
+  ).toBe(true);
+});
