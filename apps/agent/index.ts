@@ -10,7 +10,7 @@ const config = z
   .parse(process.env);
 const server = new McpServer({ name: "business-console", version: "1.0.0" });
 async function read(
-  path: "targets" | "metrics" | "status",
+  path: "targets" | "metrics" | "status" | "game-monitor" | "booth-monitor",
   query?: { channel: string; target: string },
 ) {
   const url = new URL("https://" + config.CONSOLE_HOST + "/agent/" + path);
@@ -45,5 +45,18 @@ server.registerTool(
   "get_sync_status",
   { description: "最新の観測日時と稼働中の版" },
   () => read("status"),
+);
+server.registerTool(
+  "get_game_monitor",
+  {
+    description:
+      "ゲーム全体の直近 30 分の人数とタイトル別速報、ひとくちの開始・終了・共有・回答集計。タイトルはパスと区別します。",
+  },
+  () => read("game-monitor"),
+);
+server.registerTool(
+  "get_booth_monitor",
+  { description: "BOOTH の無料版・有料版の日時別表示と流入経路" },
+  () => read("booth-monitor"),
 );
 await server.connect(new StdioServerTransport());

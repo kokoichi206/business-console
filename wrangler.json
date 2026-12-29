@@ -4,7 +4,14 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "triggers": { "crons": ["17 * * * *"] },
+  "triggers": {
+    "crons": [
+      "17 * * * *",
+      "3,8,13,18,23,28,33,38,43,48,53,58 * * * *",
+      "6,21,36,51 * * * *",
+      "55 * * * *"
+    ]
+  },
   "assets": {
     "directory": "apps/web/dist",
     "binding": "ASSETS",

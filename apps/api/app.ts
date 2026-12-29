@@ -1,3 +1,4 @@
+import { recent } from "./monitor.ts";
 import type { D1Database } from "@cloudflare/workers-types";
 import { loadSites, syncSites } from "./siteEvents.ts";
 import { connection, load, sync } from "./analytics.ts";
@@ -141,6 +142,16 @@ export function createApp(
       ),
     );
   });
+  app.on("GET", ["/agent/game-monitor", "/api/game-monitor"], async (c) => {
+    const [realtime, bite] = await Promise.all([
+      recent(c.env, "live"),
+      recent(c.env, "bite"),
+    ]);
+    return c.json({ realtime, bite });
+  });
+  app.on("GET", ["/agent/booth-monitor", "/api/booth-monitor"], async (c) =>
+    c.json({ booth: await recent(c.env, "booth") }),
+  );
   app.get("/agent/targets", async (c) =>
     c.json(
       (

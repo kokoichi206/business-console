@@ -1,3 +1,4 @@
+import { sample } from "./monitor.ts";
 import { createRemoteJWKSet, jwtVerify, errors } from "jose";
 import { createApp } from "./app.ts";
 let keys: ReturnType<typeof createRemoteJWKSet> | undefined;
@@ -27,8 +28,20 @@ const app = createApp(async (env, role, token) => {
 
 export default {
   fetch: app.fetch,
-  async scheduled(_event: unknown, env: Bindings) {
+  async scheduled(event: { cron: string }, env: Bindings) {
     if (!env.ANALYTICS) return;
+    switch (event.cron) {
+      case "3,8,13,18,23,28,33,38,43,48,53,58 * * * *":
+        return sample(env, "live");
+      case "6,21,36,51 * * * *":
+        return sample(env, "bite");
+      case "55 * * * *":
+        return sample(env, "booth");
+      case "17 * * * *":
+        break;
+      default:
+        throw Error("Unknown schedule");
+    }
     const runs = await Promise.allSettled([sync(env), syncSites(env)]);
     if (runs.some((r) => r.status === "rejected"))
       throw Error("Analytics sync failed");

@@ -13,6 +13,16 @@ const property = z.object({
   host: z.hostname(),
 });
 const config = property.extend({
+  monitor: z
+    .object({
+      start: z.iso.date(),
+      booth: property.extend({
+        start: z.iso.date(),
+        free: z.string().regex(/^\d+$/),
+        paid: z.string().regex(/^\d+$/),
+      }),
+    })
+    .optional(),
   sites: z.object({ blog: property, shop: property }).optional(),
   email: z.email(),
   key: z.string(),
