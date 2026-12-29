@@ -32,7 +32,7 @@ run migrate npx wrangler d1 migrations apply business-console --remote --config 
 run deploy npx wrangler deploy --config .env.deploy.json
 unset CLOUDFLARE_API_TOKEN
 jq -r '"CF-Access-Client-Id: "+.client_id.value,"CF-Access-Client-Secret: "+.client_secret.value' "$work/outputs" > "$work/headers"
-for attempt in {1..12}; do
+for _ in {1..12}; do
   if [[ $(curl -s -o /dev/null -w '%{http_code}' "https://$TF_VAR_hostname/") == 302 ]] &&
     curl -fs -H @"$work/headers" "https://$TF_VAR_hostname/agent/status" | jq -e '.revision==env.GITHUB_SHA' >/dev/null; then
     echo "Access と稼働中のリビジョンを確認しました"
