@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { compare, hour, type Snapshot } from "../shared/analytics.ts";
+import { decode } from "../apps/api/analytics.ts";
+const day = "2026-11-02";
+const value = (value: string) => ({ value });
+const metadata = { timeZone: "Asia/Tokyo" };
+const response = {
+  metadata,
+  rowCount: 1,
+  rows: [
+    {
+      dimensionValues: ["202611020003", "/demo/", "Direct"].map(value),
+      metricValues: [value("2")],
+    },
+  ],
+};
+void test("GA4 の不完全な日と異なるタイムゾーンを除外する", () => {
+  for (const mismatch of [
+    { rowCount: 2 },
+    { metadata: { ...metadata, dataLossFromOtherRow: true } },
+    { metadata: { ...metadata, subjectToThresholding: true } },
+    { metadata: { timeZone: "UTC" } },
+  ])
+    assert.throws(() => decode({ ...response, ...mismatch }, day));
+  assert.deepEqual(decode({ metadata }, day), []);
+});
+void test("日本時間の深夜をまたぐ比較と公開後の半開区間", () => {
+  const launch = Date.parse("2026-11-01T21:04:00+09:00");
+  const fetched = Date.parse("2026-11-02T08:02:00+09:00");
+  const data: Snapshot = {
+    days: [
+      { day, fetched, points: decode(response, day) },
+      {
+        day: "2026-11-01",
+        fetched,
+        points: [
+          [launch, "/demo", "Direct", 1],
+          [launch + 3 * hour - 300000, "/demo", "Organic", 5],
+        ],
+      },
+    ],
+    error: null,
+    running: false,
+    launches: [{ path: "/demo", launched: launch }],
+  };
+  assert.equal(compare(data, 3, false)[0]?.total, 7);
+  assert.equal(compare(data, 3, true)[0]?.total, 8);
+  data.launches[0] = { path: "/demo", launched: launch - 60000 };
+  assert.equal(compare(data, 3, true)[0]?.total, 6);
+  data.days.pop();
+  assert.equal(compare(data, 3, true)[0]?.total, undefined);
+});
