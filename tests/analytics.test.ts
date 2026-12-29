@@ -51,3 +51,18 @@ void test("日本時間の深夜をまたぐ比較と公開後の半開区間", 
   data.days.pop();
   assert.equal(compare(data, 3, true)[0]?.total, undefined);
 });
+
+void test("最新日の取得に失敗したら直前の揃った期間を使う", () => {
+  const midnight = Date.parse(day + "T00:00:00+09:00");
+  const data: Snapshot = {
+    days: [
+      { day, fetched: midnight + 8 * hour, points: decode(response, day) },
+      { day: "2026-11-01", fetched: midnight + 12 * hour, points: [] },
+    ],
+    error: day,
+    running: false,
+    launches: [],
+  };
+  assert.equal(compare(data, 3, false)[0]?.stop, midnight + 2 * hour);
+  assert.equal(compare(data, 3, false)[0]?.total, 2);
+});
