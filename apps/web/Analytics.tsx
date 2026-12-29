@@ -17,6 +17,7 @@ export function Analytics({
 }) {
   const [data, setData] = useState<Snapshot | null>();
   const [failed, setFailed] = useState(false);
+  const [retryRead, setRetryRead] = useState(false);
   const [busy, setBusy] = useState(false);
   async function read() {
     const response = await fetch("/api/analytics", { redirect: "error" });
@@ -28,14 +29,17 @@ export function Analytics({
     void read().catch(() => setFailed(true));
   }, []);
   useEffect(() => {
-    if (!data?.running) return;
+    if ((!data?.running && !retryRead) || busy) return;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
     function poll() {
       timer = setTimeout(
         () =>
           void read()
-            .then(() => setFailed(false))
+            .then(() => {
+              setFailed(false);
+              setRetryRead(false);
+            })
             .catch(() => {
               if (active) {
                 setFailed(true);
@@ -50,7 +54,7 @@ export function Analytics({
       active = false;
       clearTimeout(timer);
     };
-  }, [data]);
+  }, [data, retryRead, busy]);
   async function update(
     ...[action, body]:
       | ["sync", Record<string, never>]
@@ -71,6 +75,7 @@ export function Analytics({
       }
       await read();
     } catch {
+      if (action === "sync") setRetryRead(true);
       setFailed(true);
     } finally {
       setBusy(false);
@@ -153,7 +158,7 @@ export function Analytics({
           </div>
           <p>
             再挑戦と各ステージの開始を含みます。
-            {!initial && "反映待ちの直近 6 時間と取得時点の端数を除きます。"}
+            {!initial && "取得の 6 時間前まででデータが揃う最新の期間です。"}
           </p>
           <div className="game header">
             <span>ページ</span>

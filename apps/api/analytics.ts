@@ -26,7 +26,7 @@ async function post(
 ) {
   const res = await fetch(url, {
     method: "POST",
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(20000),
     body,
     headers: token
@@ -148,7 +148,7 @@ export async function getDay(c: Config, date: string, token: string) {
     orderBys: ["dateHourMinute", "pagePath", "sessionDefaultChannelGroup"].map(
       (dimensionName) => ({ dimension: { dimensionName } }),
     ),
-    limit: "10000",
+    limit: "5000",
   };
   const points: Point[] = [];
   let count: number | undefined;
@@ -168,7 +168,7 @@ export async function getDay(c: Config, date: string, token: string) {
       throw Error("incomplete");
     const page = decode({ ...result, rowCount: result.rows.length }, date);
     bytes += new TextEncoder().encode(JSON.stringify(page)).length;
-    if (bytes > 1800000 || points.length + page.length > count)
+    if (bytes > 300000 || points.length + page.length > count)
       throw Error("oversized day");
     points.push(...page);
   } while (points.length < count);
@@ -180,7 +180,7 @@ export async function sync(env: Bindings) {
     now = Date.now();
   const acquired = await db
     .prepare(
-      "INSERT INTO analytics_runs(scope,started) VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET started=excluded.started,finished=NULL WHERE finished IS NOT NULL OR started<?",
+      "INSERT INTO analytics_runs(scope,started) VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET started=excluded.started,finished=NULL,error=NULL WHERE finished IS NOT NULL OR started<?",
     )
     .bind(c.scope, now, now - 10 * 60000)
     .run();

@@ -27,6 +27,7 @@ const app = createApp(async (env, role, token) => {
 export default {
   fetch: app.fetch,
   scheduled(_event: unknown, env: Bindings) {
+    if (!env.ANALYTICS) return;
     return sync(env);
   },
 };

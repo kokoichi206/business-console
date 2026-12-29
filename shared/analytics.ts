@@ -36,7 +36,7 @@ export type Snapshot = z.infer<typeof snapshot>;
 export function compare(data: Snapshot, hours: number, initial: boolean) {
   const latest = data.days[0];
   if (!latest) return [];
-  const end =
+  const cutoff =
     Math.floor(Math.max(...data.days.map((d) => d.fetched)) / hour) * hour -
     6 * hour;
   const points = data.days.flatMap((d) => d.points);
@@ -45,7 +45,7 @@ export function compare(data: Snapshot, hours: number, initial: boolean) {
     ...data.launches.map((l) => l.path),
   ]);
   const valid = (start: number, stop: number) => {
-    if (stop > end) return false;
+    if (stop > cutoff) return false;
     for (
       let t = Date.parse(dateKey(start) + "T00:00:00+09:00");
       t < stop;
@@ -61,6 +61,17 @@ export function compare(data: Snapshot, hours: number, initial: boolean) {
     }
     return true;
   };
+  const end = initial
+    ? cutoff
+    : (data.days
+        .map((d) =>
+          Math.min(
+            Date.parse(d.day + "T00:00:00+09:00") + day,
+            Math.floor(d.fetched / hour) * hour - 6 * hour,
+          ),
+        )
+        .sort((a, b) => b - a)
+        .find((stop) => valid(stop - hours * hour, stop)) ?? cutoff);
   return [...paths]
     .map((path) => {
       const launched = data.launches.find((l) => l.path === path)?.launched;

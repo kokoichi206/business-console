@@ -51,7 +51,10 @@ export function createApp(
     await next();
   });
   app.post("/api/analytics/sync", async (c) => {
-    await sync(c.env);
+    if (!c.env.ANALYTICS) return c.body(null, 503);
+    const task = sync(c.env);
+    c.executionCtx.waitUntil(task);
+    await task;
     return c.body(null, 204);
   });
   app.post("/api/analytics/launch", async (c) => {
@@ -62,6 +65,7 @@ export function createApp(
       (result.data.launched !== null && result.data.launched > Date.now())
     )
       return c.body(null, 400);
+    if (!c.env.ANALYTICS) return c.body(null, 503);
     const { scope } = connection(c.env);
     const { path, launched } = result.data;
     if (launched === null)
