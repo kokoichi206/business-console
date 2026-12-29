@@ -13,6 +13,10 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const config = {
     property: "123",
+    sites: {
+      blog: { property: "456", host: "blog.example.com" },
+      shop: { property: "789", host: "shop.example.com" },
+    },
     host: "example.com",
     email: "demo@example.com",
     key: privateKey.export({ type: "pkcs8", format: "pem" }),
@@ -38,6 +42,41 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
       outboundService: async (req) => {
         if (req.url === "https://oauth2.googleapis.com/token")
           return Response.json({ access_token: "dummy" });
+        if (
+          req.url.endsWith("/456:runReport") ||
+          req.url.endsWith("/789:runReport")
+        ) {
+          const blog = req.url.endsWith("/456:runReport");
+          if (denied && blog) return new Response("", { status: 403 });
+          const body: unknown = await req.json();
+          const q = z
+            .object({
+              dateRanges: z.tuple([z.object({ endDate: z.string() })]),
+              dimensionFilter: z.object({
+                filter: z.object({
+                  stringFilter: z.object({ value: z.string() }),
+                }),
+              }),
+            })
+            .parse(body);
+          assert.equal(
+            q.dimensionFilter.filter.stringFilter.value,
+            blog ? "blog.example.com" : "shop.example.com",
+          );
+          return Response.json({
+            metadata: { timeZone: "Asia/Tokyo" },
+            rowCount: 1,
+            rows: [
+              {
+                dimensionValues: [
+                  { value: q.dateRanges[0].endDate.replaceAll("-", "") },
+                  { value: "page_view" },
+                ],
+                metricValues: [{ value: denied ? "5" : "2" }],
+              },
+            ],
+          });
+        }
         assert.equal(
           req.url,
           "https://analyticsdata.googleapis.com/v1beta/properties/123:runReport",
@@ -72,10 +111,11 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
   );
   try {
     const db = await mf.getD1Database("DB");
-    for (const sql of readFileSync("migrations/0002_analytics.sql", "utf8")
-      .split(";")
-      .filter((x) => x.trim()))
-      await db.prepare(sql).run();
+    for (const name of ["0002_analytics", "0003_site_events"])
+      for (const sql of readFileSync("migrations/" + name + ".sql", "utf8")
+        .split(";")
+        .filter((x) => x.trim()))
+        await db.prepare(sql).run();
     const worker = await mf.getWorker();
     const run = async () => {
       calls = 0;
@@ -98,6 +138,15 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
     assert.equal((await run()).n, 28);
     denied = true;
     assert.deepEqual(await run(), { n: 28, error: "Google HTTP 403" });
+    const sites = await db
+      .prepare(
+        "SELECT attempted=fetched as ok, json_extract(payload, '$[0][2]') as events FROM site_reports ORDER BY scope",
+      )
+      .all();
+    assert.deepEqual(sites.results, [
+      { ok: 0, events: 2 },
+      { ok: 1, events: 5 },
+    ]);
   } finally {
     await mf.dispose();
   }
