@@ -57,7 +57,11 @@ export function createApp(
   app.post("/api/analytics/launch", async (c) => {
     const body: unknown = await c.req.json();
     const result = launch.safeParse(body);
-    if (!result.success) return c.body(null, 400);
+    if (
+      !result.success ||
+      (result.data.launched !== null && result.data.launched > Date.now())
+    )
+      return c.body(null, 400);
     const { scope } = connection(c.env);
     const { path, launched } = result.data;
     if (launched === null)

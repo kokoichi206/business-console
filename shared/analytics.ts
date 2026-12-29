@@ -10,7 +10,12 @@ export const gamePath = z
   .max(180);
 export const launch = z.strictObject({
   path: gamePath,
-  launched: z.int().nonnegative().nullable(),
+  launched: z
+    .int()
+    .nonnegative()
+    .max(253402268399999)
+    .multipleOf(60000)
+    .nullable(),
 });
 export const point = z.tuple([
   z.int(),
@@ -31,7 +36,9 @@ export type Snapshot = z.infer<typeof snapshot>;
 export function compare(data: Snapshot, hours: number, initial: boolean) {
   const latest = data.days[0];
   if (!latest) return [];
-  const end = Math.floor(latest.fetched / hour) * hour - 6 * hour;
+  const end =
+    Math.floor(Math.max(...data.days.map((d) => d.fetched)) / hour) * hour -
+    6 * hour;
   const points = data.days.flatMap((d) => d.points);
   const paths = new Set([
     ...points.map((p) => p[1]),

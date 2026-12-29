@@ -29,10 +29,33 @@ export function Analytics({
   }, []);
   useEffect(() => {
     if (!data?.running) return;
-    const id = setTimeout(() => void read().catch(() => setFailed(true)), 5000);
-    return () => clearTimeout(id);
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    function poll() {
+      timer = setTimeout(
+        () =>
+          void read()
+            .then(() => setFailed(false))
+            .catch(() => {
+              if (active) {
+                setFailed(true);
+                poll();
+              }
+            }),
+        5000,
+      );
+    }
+    poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [data]);
-  async function update(action: "sync" | "launch", body: object) {
+  async function update(
+    ...[action, body]:
+      | ["sync", Record<string, never>]
+      | ["launch", { path: string; launched: number | null }]
+  ) {
     setBusy(true);
     setFailed(false);
     try {
@@ -42,7 +65,10 @@ export function Analytics({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (response.status !== 204) throw Error();
+      if (response.status !== 204) {
+        await read();
+        throw Error();
+      }
       await read();
     } catch {
       setFailed(true);
@@ -71,6 +97,7 @@ export function Analytics({
   const list = compare(data, hours, initial);
   const selected = list.find((g) => g.path === query.get("path")) ?? list[0];
   const latest = data.days[0];
+  const lastFetched = Math.max(...data.days.map((d) => d.fetched));
   return (
     <section className="analytics">
       <div className="line">
@@ -88,12 +115,15 @@ export function Analytics({
           {data.error === "Google HTTP 403"
             ? "Google アナリティクスの閲覧権限を確認してください。"
             : ""}
-          {latest ? "前回までの実績を表示しています。" : ""}
+          {data.error?.match(/^\d{4}-/)
+            ? "取得できなかった日 " + data.error
+            : ""}
+          {latest ? "取得済みの実績を表示しています。" : ""}
         </p>
       ) : null}
       {latest && (
         <p>
-          最終取得 {jst(latest.fetched).replace("T", " ")}（日本時間）　直近 3
+          最終取得 {jst(lastFetched).replace("T", " ")}（日本時間）　直近 3
           日は暫定値です。
         </p>
       )}
@@ -247,7 +277,7 @@ export function Analytics({
                   defaultValue={selected.launched ? jst(selected.launched) : ""}
                 />
               </label>
-              <button disabled={busy}>公開日時を保存</button>
+              <button disabled={busy || data.running}>公開日時を保存</button>
             </form>
           </section>
         </>

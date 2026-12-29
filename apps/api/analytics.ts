@@ -49,17 +49,15 @@ async function access(c: Config) {
     .setIssuedAt()
     .setExpirationTime("5m")
     .sign(key);
-  return z
-    .object({ access_token: z.string().min(1) })
-    .parse(
-      await post(
-        url,
-        new URLSearchParams({
-          grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-          assertion,
-        }),
-      ),
-    ).access_token;
+  return z.object({ access_token: z.string().min(1) }).parse(
+    await post(
+      url,
+      new URLSearchParams({
+        grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+        assertion,
+      }),
+    ),
+  ).access_token;
 }
 const cell = z.object({ value: z.string() });
 const report = z.object({
@@ -135,21 +133,46 @@ export async function getDay(c: Config, date: string, token: string) {
         expressions: [
           exact("hostName", c.host),
           exact("eventName", "level_start"),
+          {
+            filter: {
+              fieldName: "pagePath",
+              stringFilter: {
+                matchType: "FULL_REGEXP",
+                value: "/[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*/?",
+              },
+            },
+          },
         ],
       },
     },
-    limit: "250000",
-  };
-  return decode(
-    await post(
-      "https://analyticsdata.googleapis.com/v1beta/properties/" +
-        c.property +
-        ":runReport",
-      JSON.stringify(payload),
-      token,
+    orderBys: ["dateHourMinute", "pagePath", "sessionDefaultChannelGroup"].map(
+      (dimensionName) => ({ dimension: { dimensionName } }),
     ),
-    date,
-  );
+    limit: "10000",
+  };
+  const points: Point[] = [];
+  let count: number | undefined;
+  let bytes = 0;
+  do {
+    const result = report.parse(
+      await post(
+        "https://analyticsdata.googleapis.com/v1beta/properties/" +
+          c.property +
+          ":runReport",
+        JSON.stringify({ ...payload, offset: String(points.length) }),
+        token,
+      ),
+    );
+    count ??= result.rowCount;
+    if (result.rowCount !== count || (!result.rows.length && count))
+      throw Error("incomplete");
+    const page = decode({ ...result, rowCount: result.rows.length }, date);
+    bytes += new TextEncoder().encode(JSON.stringify(page)).length;
+    if (bytes > 1800000 || points.length + page.length > count)
+      throw Error("oversized day");
+    points.push(...page);
+  } while (points.length < count);
+  return points;
 }
 export async function sync(env: Bindings) {
   const db = env.DB,
@@ -172,7 +195,7 @@ export async function sync(env: Bindings) {
         .bind(c.scope)
         .all<{ day: string; fetched: number }>()
     ).results;
-    const changes = [];
+    const failed: string[] = [];
     const pending = days.filter(
       (date, i) =>
         i < 4 ||
@@ -182,20 +205,31 @@ export async function sync(env: Bindings) {
             r.fetched >= Date.parse(date + "T00:00:00+09:00") + 4 * day,
         ),
     );
-    for (const date of pending.slice(0, 9)) {
-      const points = await getDay(c, date, token);
-      const payload = JSON.stringify(points);
-      if (new TextEncoder().encode(payload).length > 1800000)
-        throw Error("oversized day");
-      changes.push(
-        db
+    const recent = pending.slice(0, 4);
+    const older = pending.slice(4);
+    const offset = older.length ? Math.floor(now / 3600000) % older.length : 0;
+    for (const date of [
+      ...recent,
+      ...older.slice(offset),
+      ...older.slice(0, offset),
+    ].slice(0, 9)) {
+      try {
+        const points = await getDay(c, date, token);
+        const payload = JSON.stringify(points);
+
+        await db
           .prepare(
             "INSERT INTO analytics_days(scope,day,fetched,payload) VALUES(?,?,?,?) ON CONFLICT(scope,day) DO UPDATE SET fetched=excluded.fetched,payload=excluded.payload WHERE fetched<excluded.fetched",
           )
-          .bind(c.scope, date, now, payload),
-      );
+          .bind(c.scope, date, now, payload)
+          .run();
+      } catch (e) {
+        if (e instanceof Error && /^Google HTTP (401|403|429)$/.test(e.message))
+          throw e;
+        failed.push(date);
+      }
     }
-    await db.batch(changes);
+    if (failed.length) error = failed.join(", ");
   } catch (e) {
     error =
       e instanceof Error && /^Google HTTP \d{3}$/.test(e.message)
@@ -218,9 +252,9 @@ export async function load(env: Bindings) {
   const db = env.DB;
   const rows = await db
     .prepare(
-      "SELECT day,fetched,payload FROM analytics_days WHERE scope=? ORDER BY day DESC LIMIT 28",
+      "SELECT day,fetched,payload FROM analytics_days WHERE scope=? AND day>=? ORDER BY day DESC LIMIT 28",
     )
-    .bind(scope)
+    .bind(scope, dateKey(Date.now() - 27 * day))
     .all<{ day: string; fetched: number; payload: string }>();
   const launches = (
     await db
