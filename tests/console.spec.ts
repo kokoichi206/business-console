@@ -57,9 +57,15 @@ test("取り込みと再読み込み", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "ダーク" })).toBeChecked();
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(width);
+    const viewport = await page.evaluate(() => {
+      const root = document.documentElement;
+      return {
+        content: root.scrollWidth,
+        available: root.getBoundingClientRect().width,
+      };
+    });
+    expect(viewport.content).toBe(viewport.available);
+    await expect(page.locator("header .line")).toHaveCSS("height", "44px");
   }
 });
 test("タブ内での確認では実績を送信しない", async ({ page }) => {
