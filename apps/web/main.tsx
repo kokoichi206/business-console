@@ -6,7 +6,8 @@ import { readCsv, ranges, type Games } from "./csv.ts";
 import "./style.css";
 const query = new URLSearchParams(location.search);
 const path = location.pathname;
-const hours = Number(query.get("hours")) || 24;
+const intervals = [1, 3, 6, 12, 24];
+const hours = intervals.find((n) => String(n) === query.get("hours")) ?? 24;
 const saved = z.array(
   z.tuple([z.string(), z.array(z.tuple([z.string(), z.number()]))]),
 );
@@ -37,6 +38,7 @@ function GameTable({ games }: { games: Games }) {
   const start = Math.min(...times);
   const span = Math.max(...times) - start;
   const coords = selected.values.map(([t, n]) => ({
+    label: t.slice(11) + "　" + format(n) + " 回",
     x: span
       ? 4 +
         (592 * (Date.parse(t.replace(" ", "T") + ":00+09:00") - start)) / span
@@ -52,16 +54,14 @@ function GameTable({ games }: { games: Games }) {
           value={hours}
           onChange={(e) => filter("hours", e.target.value)}
         >
-          {[1, 3, 6, 12, 24].map((n) => (
+          {intervals.map((n) => (
             <option key={n} value={n}>
               直近 {n} 時間
             </option>
           ))}
         </select>
       </div>
-      <p>
-        各日の最終観測からさかのぼった範囲で集計します。日付は日本時間です。
-      </p>
+      <p>ゲームごとに最終観測から同日内を集計します（日本時間）。</p>
       <figure>
         <figcaption>{selected.name} の当日累計</figcaption>
         <svg
@@ -83,12 +83,20 @@ function GameTable({ games }: { games: Games }) {
               width="5"
               height="5"
               fill="currentColor"
-            />
+            >
+              <title>{p.label}</title>
+            </rect>
           ))}
         </svg>
         <div className="line">
-          <span>{selected.first?.[0]}</span>
-          <span>{selected.last?.[0].slice(11)}</span>
+          <span>
+            {selected.first?.[0]}　{format(selected.first?.[1] ?? 0)} 回
+          </span>
+          {selected.last && selected.delta !== null && (
+            <span>
+              {selected.last[0].slice(11)}　{format(selected.last[1])} 回
+            </span>
+          )}
         </div>
       </figure>
       <div className="game header">
@@ -113,7 +121,9 @@ function GameTable({ games }: { games: Games }) {
           <span>{g.last && format(g.last[1])}</span>
         </button>
       ))}
-      <p>観測が 1 回のゲームは増加分を表示できません。</p>
+      {entries.some((g) => g.delta === null) && (
+        <p>観測が 1 回のゲームは増加分を表示できません。</p>
+      )}
     </section>
   );
 }
@@ -146,14 +156,29 @@ function Posts({ posts, title }: { posts: Publication[]; title: string }) {
               </small>
             </span>
             <span className="metrics">
-              {latest.map((m) => (
-                <span title={m.at} key={m.name + m.unit}>
-                  {m.name}{" "}
-                  <b>
-                    {format(m.value)} {m.unit}
-                  </b>
-                </span>
-              ))}
+              {latest.map((m) => {
+                const prev = p.metrics.find(
+                  (x) => x.name === m.name && x.unit === m.unit && x.at < m.at,
+                );
+                const change = prev ? m.value - prev.value : null;
+                return (
+                  <span
+                    title={prev ? prev.at + " から " + m.at : m.at}
+                    key={m.name + m.unit}
+                  >
+                    {m.name}{" "}
+                    <b>
+                      {format(m.value)} {m.unit}
+                    </b>
+                    {change !== null && (
+                      <small>
+                        前回比 {change > 0 ? "+" : ""}
+                        {format(change)} {m.unit === "%" ? "ポイント" : m.unit}
+                      </small>
+                    )}
+                  </span>
+                );
+              })}
             </span>
             <span aria-label="公開ページを開く">↗</span>
           </a>
@@ -189,11 +214,23 @@ function Import({ existing }: { existing: Publication[] }) {
       setBusy(false);
     }
   }
-  async function submit() {
+  async function submit(localOnly: boolean) {
     if (!preview) return;
     setBusy(true);
     try {
-      if (selection.size) {
+      if (localOnly) {
+        sessionStorage.setItem(
+          "preview",
+          JSON.stringify(
+            preview.posts
+              .toSorted((a, b) => b.published.localeCompare(a.published))
+              .map((p) => ({
+                ...p,
+                metrics: p.metrics.toSorted((a, b) => b.at.localeCompare(a.at)),
+              })),
+          ),
+        );
+      } else if (selection.size) {
         const data = batch.safeParse(
           preview.posts.filter((p) => selection.has(key(p))),
         );
@@ -216,6 +253,7 @@ function Import({ existing }: { existing: Publication[] }) {
           "games",
           JSON.stringify(Array.from(preview.games, ([k, v]) => [k, [...v]])),
         );
+      if (!localOnly) sessionStorage.removeItem("preview");
       location.assign("/");
     } catch {
       setMessage("取り込みに失敗しました。再度ログインしてお試しください");
@@ -287,10 +325,15 @@ function Import({ existing }: { existing: Publication[] }) {
             </>
           )}
           <footer>
+            {preview.posts.length > 0 && (
+              <button disabled={busy} onClick={() => void submit(true)}>
+                全件をこのタブで確認
+              </button>
+            )}
             <button
               className="primary"
               disabled={busy || (!selection.size && !preview.games.size)}
-              onClick={() => void submit()}
+              onClick={() => void submit(false)}
             >
               取り込んで全体を見る
             </button>
@@ -305,8 +348,13 @@ function Dashboard() {
   const [posts, setPosts] = useState<Publication[]>();
   const [error, setError] = useState(false);
   const [games] = useState(savedGames);
+  const preview = path === "/import" ? null : sessionStorage.getItem("preview");
   useEffect(() => {
     async function load() {
+      if (preview) {
+        setPosts(records.parse(JSON.parse(preview)));
+        return;
+      }
       const response = await fetch("/api/publications", { redirect: "error" });
       if (!response.ok) throw Error();
       const value: unknown = await response.json();
@@ -364,6 +412,20 @@ function Dashboard() {
         </nav>
       </header>
       <main id="main">
+        {preview && (
+          <div className="line preview">
+            このタブで CSV を確認中
+            <button
+              onClick={() => {
+                sessionStorage.removeItem("preview");
+                sessionStorage.removeItem("games");
+                location.assign("/");
+              }}
+            >
+              確認を終了
+            </button>
+          </div>
+        )}
         {error ? (
           <p role="alert">
             読み込めませんでした。<a href={path}>再読み込み</a>

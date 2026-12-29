@@ -288,3 +288,14 @@ footer {
     margin-top: 24px;
   }
 }
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+.preview {
+  margin-top: 18px;
+  padding: 10px 14px;
+  background: var(--selected);
+}

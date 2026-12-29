@@ -62,3 +62,24 @@ test("取り込みと再読み込み", async ({ page }) => {
     ).toBe(width);
   }
 });
+test("タブ内での確認では実績を送信しない", async ({ page }) => {
+  const writes: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST") writes.push(r.url());
+  });
+  await page.goto("/import");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({
+      name: "posts.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "媒体,アカウント,投稿 ID,公開日時,状態,公開 URL\nX,一時表示,preview,2026-11-01,公開,https://example.com/sample",
+      ),
+    });
+  await page.getByText("全件をこのタブで確認").click();
+  await expect(page.locator(".post")).toContainText("一時表示");
+  await page.getByText("確認を終了").click();
+  await expect(page.locator("main")).not.toContainText("一時表示");
+  expect(writes).toEqual([]);
+});
