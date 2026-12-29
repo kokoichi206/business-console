@@ -1,0 +1,64 @@
+import { Buffer } from "node:buffer";
+import { test, expect } from "@playwright/test";
+test("本人とエージェントの権限を分離する", async ({ request }) => {
+  const headers = { "Cf-Access-Jwt-Assertion": "agent" };
+  expect((await request.get("/api/publications", { headers })).status()).toBe(
+    403,
+  );
+  expect((await request.get("/agent/targets")).status()).toBe(403);
+  expect((await request.post("/agent/targets", { headers })).status()).toBe(
+    405,
+  );
+  expect((await request.get("/agent/targets", { headers })).status()).toBe(200);
+  expect(
+    (
+      await request.post("/api/publications", {
+        data: [],
+        headers: { Origin: "https://example.org" },
+      })
+    ).status(),
+  ).toBe(403);
+  expect(
+    (
+      await request.post("/api/publications", {
+        data: [{ invalid: true }],
+        headers: { Origin: "http://127.0.0.1:8791" },
+      })
+    ).status(),
+  ).toBe(400);
+});
+test("取り込みと再読み込み", async ({ page }) => {
+  await page.goto("/import");
+  await page.getByLabel("配色").selectOption("dark");
+  await page.locator("input[type=file]").setInputFiles([
+    {
+      name: "posts.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "媒体,アカウント,投稿 ID,公開日時,状態,公開 URL\nX,サンプル,abc,2026-11-01,公開,https://example.com/a",
+      ),
+    },
+    {
+      name: "metrics.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "媒体,投稿 ID,確認日時,集計対象期間,累計または期間値,指標,値,単位,備考\nX,abc,2026-11-02 10:00,,累計,Views,0,回,\nGA4,,2026-11-02 10:02,2026-11-02 JST,期間値,level_start イベント数,7,回,/demo/。",
+      ),
+    },
+  ]);
+  await page.getByText("すべて選択").click();
+  await page.getByRole("button", { name: "取り込んで全体を見る" }).click();
+  await expect(page.locator(".post")).toHaveCount(1);
+  await expect(page.locator(".post")).toContainText("0 回");
+  await page.getByLabel("集計期間").selectOption("3");
+  await expect(page).toHaveURL(/hours=3/);
+  await page.reload();
+  await expect(page.locator("svg rect")).toHaveCount(1);
+  await expect(page.getByLabel("配色")).toHaveValue("dark");
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBe(width);
+  }
+});

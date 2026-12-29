@@ -12,7 +12,15 @@ export const publication = z.strictObject({
     .max(1024)
     .refine((value) => {
       const url = new URL(value);
-      return !url.username && !url.password && !url.search && !url.hash;
+      return (
+        !url.username &&
+        !url.password &&
+        (!url.search ||
+          (url.hostname === "www.youtube.com" &&
+            url.pathname === "/watch" &&
+            /^\?v=[\w-]{11}(?:&lc=[\w.-]+)?$/u.test(url.search))) &&
+        !url.hash
+      );
     }),
   metrics: z
     .array(
@@ -28,5 +36,5 @@ export const publication = z.strictObject({
 export type Publication = z.infer<typeof publication>;
 export const batch = z.array(publication).min(1).max(100);
 export const records = z.array(publication);
-export const key = (post: Pick<Publication, "channel" | "id">) =>
+export const key = (post: { channel: string; id: string }) =>
   JSON.stringify([post.channel, post.id]);

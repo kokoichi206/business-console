@@ -1,9 +1,10 @@
+import type {D1Database} from "@cloudflare/workers-types";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { batch, records } from "../../shared/model.ts";
 export type Bindings = {
   DB: D1Database;
-  ASSETS: Fetcher;
+  ASSETS: {fetch(request:Request):Promise<Response>};
   TEAM: string;
   OWNER_AUD: string;
   AGENT_AUD: string;
@@ -48,20 +49,24 @@ export function createApp(
       const input = batch.safeParse(payload);
       if (!input.success) return c.body(null, 400);
       const db = c.env.DB;
-      const posts = db.prepare(
-        "INSERT INTO publications VALUES (?,?,?,?,?) ON CONFLICT(channel,id) DO UPDATE SET target=excluded.target,published=excluded.published,url=excluded.url",
-      );
-      const observations = db.prepare(
-        "INSERT INTO observations VALUES (?,?,?,?,?,?) ON CONFLICT(channel,id,name,at,unit) DO UPDATE SET value=excluded.value",
-      );
-      await db.batch(
-        input.data.flatMap((p) => [
-          posts.bind(p.channel, p.id, p.target, p.published, p.url),
-          ...p.metrics.map((m) =>
-            observations.bind(p.channel, p.id, m.name, m.at, m.value, m.unit),
-          ),
-        ]),
-      );
+      const json = JSON.stringify(input.data);
+      await db.batch([
+        db
+          .prepare(
+            `INSERT INTO publications
+          SELECT value->>'channel',value->>'id',value->>'target',value->>'published',value->>'url' FROM json_each(?) WHERE true
+          ON CONFLICT(channel,id) DO UPDATE SET target=excluded.target,published=excluded.published,url=excluded.url`,
+          )
+          .bind(json),
+        db
+          .prepare(
+            `INSERT INTO observations
+          SELECT p.value->>'channel',p.value->>'id',m.value->>'name',m.value->>'at',m.value->>'value',m.value->>'unit'
+          FROM json_each(?) p, json_each(p.value,'$.metrics') m WHERE true
+          ON CONFLICT(channel,id,name,at,unit) DO UPDATE SET value=excluded.value`,
+          )
+          .bind(json),
+      ]);
       return c.body(null, 204);
     },
   );
