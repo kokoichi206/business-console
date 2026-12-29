@@ -93,3 +93,32 @@ void test("前期間まで揃う最新の区間を優先し単独なら差分を
   );
   assert.equal(compare(data, 24, false)[0]?.previous, null);
 });
+
+void test("公開日時がない場合は取得済みの全期間を日別に集計して欠測とゼロを分ける", () => {
+  const fetched = Date.parse("2026-11-02T02:00:00+09:00");
+  const data: Snapshot = {
+    days: [
+      { day, fetched, points: decode(response, day) },
+      { day: "2026-11-01", fetched, points: [] },
+      {
+        day: "2026-10-30",
+        fetched,
+        points: [[fetched - 72 * hour, "/demo", "Direct", 4]],
+      },
+    ],
+    launches: [],
+    error: null,
+    started: null,
+    running: false,
+  };
+  const game = compare(data, 3, true)[0];
+  assert.deepEqual(game?.bins, [4, null, 0, 2]);
+  assert.equal(game?.total, 6);
+  assert.deepEqual(game?.sources, [["Direct", 6]]);
+  assert.equal(game?.previous, null);
+  assert.deepEqual(compare(data, 24, true)[0], game);
+  assert.deepEqual(
+    compare({ ...data, days: data.days.slice(0, 1) }, 3, true)[0]?.bins,
+    [2],
+  );
+});

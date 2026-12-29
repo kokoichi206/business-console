@@ -183,6 +183,14 @@ test("比較の時間範囲と流入経路を切り替える", async ({ page }) 
   await page.reload();
   await expect(row.locator("b")).toHaveText("10");
   await expect(header).toHaveAttribute("aria-sort", "ascending");
+  const all = table.getByRole("row").filter({ hasText: "全期間" });
+  await expect(all.locator("b")).toHaveText("1");
+  await all.getByRole("button").click();
+  await expect(page.getByText("日別の開始回数")).toBeVisible();
+  await expect(page.locator("#game-detail input")).toBeHidden();
+  await expect(
+    page.getByRole("img", { name: /11\/01 に 0 回、11\/02 に 1 回/ }),
+  ).toBeVisible();
   await page.setViewportSize({ width: 320, height: 720 });
   expect(
     await page.evaluate(
