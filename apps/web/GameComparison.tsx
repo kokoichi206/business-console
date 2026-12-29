@@ -1,7 +1,7 @@
 import { SortHeader } from "./SortHeader.tsx";
 import { Choice } from "./Choice.tsx";
 import { Fragment, useSyncExternalStore, type ReactNode } from "react";
-import { jst, type compare } from "../../shared/analytics.ts";
+import { day, hour, jst, type compare } from "../../shared/analytics.ts";
 type Game = ReturnType<typeof compare>[number];
 const format = (n: number) => n.toLocaleString("ja-JP");
 const time = (t: number) => jst(t).slice(5).replace("T", " ");
@@ -12,25 +12,45 @@ function subscribe(listener: () => void) {
 }
 const isMobile = () => mobile.matches;
 
-function Trend({ bins, start }: { bins: number[]; start: number }) {
-  const max = Math.max(2, ...bins);
+function Trend({
+  bins,
+  start,
+  daily,
+}: {
+  bins: (number | null)[];
+  start: number;
+  daily: boolean;
+}) {
+  const max = Math.max(2, ...bins.filter((n) => n !== null));
   const step = 10 ** Math.floor(Math.log10(max / 2));
   const ceiling = Math.ceil(max / (2 * step)) * 2 * step;
   const points = bins.map((n, i) => ({
     n,
-    x: 49 + (i * 296) / (bins.length - 1),
-    y: 147 - (115 * n) / ceiling,
-    label: jst(start + i * 3600000).slice(11),
+    x: bins.length === 1 ? 197 : 49 + (i * 296) / (bins.length - 1),
+    y: 147 - (115 * (n ?? 0)) / ceiling,
+    label: daily
+      ? jst(start + i * day)
+          .slice(5, 10)
+          .replace("-", "/")
+      : jst(start + i * hour).slice(11),
   }));
   return (
     <figure className="trend">
-      <figcaption>1 時間ごとの開始回数</figcaption>
+      <figcaption>
+        {daily ? "日別の開始回数" : "1 時間ごとの開始回数"}
+      </figcaption>
       <svg
         viewBox="0 0 374 185"
         role="img"
         aria-label={
           "開始回数の推移。" +
-          points.map((p) => p.label + " に " + format(p.n) + " 回").join("、")
+          points
+            .map(
+              (p) =>
+                p.label +
+                (p.n === null ? " は欠測" : " に " + format(p.n) + " 回"),
+            )
+            .join("、")
         }
       >
         {[0, 1, 2].map((i) => (
@@ -47,38 +67,52 @@ function Trend({ bins, start }: { bins: number[]; start: number }) {
             </text>
           </g>
         ))}
-        <polyline
-          points={points.map((p) => [p.x, p.y].join(",")).join(" ")}
+        <path
+          d={points
+            .map((p, i) =>
+              p.n === null
+                ? ""
+                : (points[i - 1]?.n == null ? "M" : "L") + p.x + "," + p.y,
+            )
+            .join(" ")}
           stroke="currentColor"
           strokeWidth="2"
           fill="none"
         />
-        {points.map(({ x, y, n, label }, i) => (
-          <g key={i}>
-            <rect
-              x={x - 3}
-              y={y - 3}
-              width="6"
-              height="6"
-              fill="currentColor"
-            />
-            {bins.length <= 6 && (
-              <text className="point-count" x={x} y={y - 11}>
-                {format(n)}
-              </text>
-            )}
-            {(bins.length <= 6 || i % 5 === 0 || i === bins.length - 1) && (
-              <text x={x} y="171">
-                {label}
-              </text>
-            )}
-            <rect x={x - 6} y="0" width="12" height="154" fill="transparent">
-              <title>
-                {label}　{format(n)} 回
-              </title>
-            </rect>
-          </g>
-        ))}
+        {points.map(({ x, y, n, label }, i) =>
+          n === null ? (
+            <text key={i} x={x} y="151">
+              —<title>{label} 欠測</title>
+            </text>
+          ) : (
+            <g key={i}>
+              <rect
+                x={x - 3}
+                y={y - 3}
+                width="6"
+                height="6"
+                fill="currentColor"
+              />
+              {bins.length <= 6 && (
+                <text className="point-count" x={x} y={y - 11}>
+                  {format(n)}
+                </text>
+              )}
+              {(bins.length <= 6 ||
+                (i % 5 === 0 && i < bins.length - 4) ||
+                i === bins.length - 1) && (
+                <text x={x} y="171">
+                  {label}
+                </text>
+              )}
+              <rect x={x - 6} y="0" width="12" height="154" fill="transparent">
+                <title>
+                  {label}　{format(n)} 回
+                </title>
+              </rect>
+            </g>
+          ),
+        )}
       </svg>
     </figure>
   );
@@ -91,11 +125,24 @@ const totalColumn = {
   label: "開始回数",
   read: (g: Game) => g.total,
 };
+const chevron = (
+  <svg
+    aria-hidden="true"
+    width="14"
+    height="14"
+    viewBox="0 0 16 16"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.6"
+  >
+    <path d="m6 3 5 5-5 5" />
+  </svg>
+);
 const columns = [
   { id: "path", label: "ゲーム", read: (g: Game) => g.path },
   totalColumn,
   { id: "change", label: "増減", read: delta },
-  { id: "launched", label: "公開日時", read: (g: Game) => g.launched },
+  { id: "launched", label: "対象期間", read: (g: Game) => g.launched },
 ];
 export function GameComparison({
   list,
@@ -115,8 +162,13 @@ export function GameComparison({
   children: ReactNode;
 }) {
   const compact = useSyncExternalStore(subscribe, isMobile);
+  const hasLaunch = list.some((g) => g.launched != null);
+  const allDays = initial && !hasLaunch;
   const visible = columns.filter(
-    (c) => c.id !== (initial ? "change" : "launched"),
+    (c) =>
+      c.id === "path" ||
+      c.id === "total" ||
+      (!allDays && c.id === (initial ? "launched" : "change")),
   );
   const sort = query.get("sort");
   const column =
@@ -139,10 +191,18 @@ export function GameComparison({
         <>
           {initial && (
             <small>
-              {time(selected.start)}〜{time(selected.stop)}
+              {selected.daily
+                ? time(selected.start).slice(0, 5) +
+                  "〜" +
+                  time(selected.stop - day).slice(0, 5)
+                : time(selected.start) + "〜" + time(selected.stop)}
             </small>
           )}
-          <Trend bins={selected.bins} start={selected.start} />
+          <Trend
+            daily={selected.daily}
+            bins={selected.bins}
+            start={selected.start}
+          />
           {selected.sources.length > 0 && (
             <>
               <h4>流入経路</h4>
@@ -156,7 +216,7 @@ export function GameComparison({
           )}
         </>
       )}
-      <details open={initial && selected.launched == null}>
+      <details>
         <summary>
           公開日時{selected.launched != null ? "を変更" : "を登録"}
         </summary>
@@ -171,17 +231,19 @@ export function GameComparison({
           name="比較方法"
           choices={[
             ["recent", "直近"],
-            ["launch", "公開後"],
+            ["launch", hasLaunch ? "公開後" : "全期間"],
           ]}
           value={initial ? "launch" : "recent"}
           onChange={(v) => filter("period", v)}
         />
-        <Choice
-          name="比較時間"
-          choices={[3, 6, 24].map((n) => [String(n), n + " 時間"])}
-          value={String(hours)}
-          onChange={(v) => filter("window", v)}
-        />
+        {!allDays && (
+          <Choice
+            name="比較時間"
+            choices={[3, 6, 24].map((n) => [String(n), n + " 時間"])}
+            value={String(hours)}
+            onChange={(v) => filter("window", v)}
+          />
+        )}
         {!initial && period?.total != null && (
           <small>
             {time(period.start)}〜{time(period.stop)}（日本時間）
@@ -246,31 +308,24 @@ export function GameComparison({
                       ) : (
                         <b>{format(g.total)}</b>
                       )}
+                      {allDays && chevron}
                     </td>
-                    <td>
-                      {initial
-                        ? g.launched != null
-                          ? time(g.launched)
-                          : "未登録"
-                        : change == null
-                          ? "—"
-                          : (change > 0 ? "+" : "") + format(change)}
-                      <svg
-                        aria-hidden="true"
-                        width="14"
-                        height="14"
-                        viewBox="0 0 16 16"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                      >
-                        <path d="m6 3 5 5-5 5" />
-                      </svg>
-                    </td>
+                    {!allDays && (
+                      <td>
+                        {initial
+                          ? g.launched != null
+                            ? time(g.launched) + "〜"
+                            : "全期間"
+                          : change == null
+                            ? "—"
+                            : (change > 0 ? "+" : "") + format(change)}
+                        {chevron}
+                      </td>
+                    )}
                   </tr>
                   {compact && active && (
                     <tr>
-                      <td colSpan={3}>{details}</td>
+                      <td colSpan={visible.length}>{details}</td>
                     </tr>
                   )}
                 </Fragment>
