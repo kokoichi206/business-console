@@ -4,6 +4,7 @@ import { z } from "zod";
 import { key, records, batch, type Publication } from "../../shared/model.ts";
 import { readCsv, ranges, type Games } from "./csv.ts";
 import "./style.css";
+import { Analytics } from "./Analytics.tsx";
 import { Appearance } from "./Appearance.tsx";
 import type { MouseEvent } from "react";
 
@@ -457,6 +458,11 @@ function Dashboard() {
             </button>
           </div>
         )}
+        <Analytics
+          visible={!preview && (path === "/" || path === "/games")}
+          query={query}
+          filter={filter}
+        />
         {error && !preview ? (
           <p role="alert">
             読み込めませんでした。<a href={path}>再読み込み</a>
@@ -476,13 +482,9 @@ function Dashboard() {
             {(path === "/" || path === "/videos") && (
               <Posts posts={videos} title="動画" />
             )}
-            {!(path === "/"
-              ? games.size || posts.length
-              : path === "/games"
-                ? games.size
-                : path === "/videos"
-                  ? videos.length
-                  : other.length) && (
+            {((path === "/videos" && !videos.length) ||
+              (path === "/posts" && !other.length) ||
+              (path === "/games" && preview && !games.size)) && (
               <section className="empty">
                 <h1>
                   {path === "/games" ? "ゲーム別のプレイ状況" : "公開後の実績"}
