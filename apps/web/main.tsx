@@ -4,6 +4,7 @@ import { z } from "zod";
 import { key, records, batch, type Publication } from "../../shared/model.ts";
 import { readCsv, ranges, type Games } from "./csv.ts";
 import "./style.css";
+import { SiteEvents } from "./SiteEvents.tsx";
 import { Analytics } from "./Analytics.tsx";
 import { Appearance } from "./Appearance.tsx";
 import type { MouseEvent } from "react";
@@ -430,6 +431,7 @@ function Dashboard() {
             ["/posts", "SNS・記事"],
             ["/videos", "動画"],
             ["/games", "ゲーム"],
+            ["/sites", "サイト"],
             ["/import", "取り込み"],
           ].map(([url, title]) => (
             <a
@@ -463,6 +465,9 @@ function Dashboard() {
           query={query}
           filter={filter}
         />
+        {!preview && (path === "/" || path === "/sites") && (
+          <SiteEvents query={query} filter={filter} />
+        )}
         {error && !preview ? (
           <p role="alert">
             読み込めませんでした。<a href={path}>再読み込み</a>
