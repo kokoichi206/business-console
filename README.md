@@ -37,11 +37,12 @@ jq -c --arg property "$GA_PROPERTY_ID" --arg host "$GAME_HOST" \
   --arg blog "$BLOG_PROPERTY_ID" --arg blogHost "$BLOG_HOST" \
   --arg shop "$SHOP_PROPERTY_ID" --arg shopHost "$SHOP_HOST" \
   '{property:$property,host:$host,email:.client_email,key:.private_key,
+    monitor:{start:env.GAME_START,booth:{property:env.BOOTH_PROPERTY_ID,host:env.BOOTH_HOST,start:env.BOOTH_START,free:env.FREE_ITEM_ID,paid:env.PAID_ITEM_ID}},
     sites:{blog:{property:$blog,host:$blogHost},shop:{property:$shop,host:$shopHost}}}' "$SERVICE_ACCOUNT_FILE" |
   npx wrangler secret put ANALYTICS --name business-console
 ```
 
-毎時 17 分またはゲームの「更新」で当日を含む 28 日分を分割して取得します。毎回直近 4 日を再取得し、古い日を最大 5 日ずつ補います。しきい値やサンプリングによる欠測、日別 JSON の 300,000 バイト超過、通信失敗時にはその日の前回値を保持します。管理画面には本人だけがアクセスでき、エージェントには GA4 の実績も鍵も渡しません。
+毎時 17 分またはゲームの「更新」で当日を含む 28 日分を分割して取得します。毎回直近 4 日を再取得し、古い日を最大 5 日ずつ補います。しきい値やサンプリングによる欠測、日別 JSON の 300,000 バイト超過、通信失敗時にはその日の前回値を保持します。管理画面には本人だけがアクセスでき、エージェントには監視用の集計だけを公開し、鍵やゲームの日別明細は渡しません。
 
 集計対象は指定ホストのゲームパスで記録した `level_start` の回数です。同じプレイヤーの複数回の開始も含みます。流入経路はセッションのデフォルト チャネル グループです。直近の比較は取得時点から 6 時間前の正時までで前期間と比べられる最新の期間を優先します。比較可能な期間がなければ、取得済みの最新の期間だけを表示します。遅れて反映されるイベントにより値が変わります。公開後の比較には各ゲームの公開日時を日本時間で登録してください。期間が揃わない場合は数値を表示しません。
 
@@ -63,4 +64,15 @@ main の検査後に Terraform を適用し、D1 のマイグレーション、W
 
 ## エージェント
 
-ローカルの MCP クライアントから node apps/agent/index.ts を標準入出力で起動します。CONSOLE_HOST にホスト名、CONSOLE_CLIENT_ID と CONSOLE_CLIENT_SECRET に専用のサービス資格を設定します。Terraform の client_id と client_secret は秘密情報として扱い、ログやリポジトリに残しません。list_targets、get_metrics、get_sync_status だけを提供します。get_metrics は指定した媒体と対象について観測日時が新しい順に 100 件を返します。
+ローカルの MCP クライアントから node apps/agent/index.ts を標準入出力で起動します。CONSOLE_HOST にホスト名、CONSOLE_CLIENT_ID と CONSOLE_CLIENT_SECRET に専用のサービス資格を設定します。Terraform の client_id と client_secret は秘密情報として扱い、ログやリポジトリに残しません。list_targets、get_metrics、get_sync_status、get_game_monitor、get_booth_monitor の読み取り操作を提供します。get_metrics は指定した媒体と対象について観測日時が新しい順に 100 件を返します。
+
+## 定期監視
+
+監視する場合は Secret の作成前に GAME_START、BOOTH_START を日本時間の集計開始日（YYYY-MM-DD）、BOOTH_PROPERTY_ID、BOOTH_HOST、FREE_ITEM_ID、PAID_ITEM_ID を対象のプロパティ、ショップのホスト、無料版と有料版の商品 ID として環境に設定します。監視しない場合は monitor を省略します。BOOTH のプロパティにも閲覧者の登録が必要です。
+
+- 毎時 3 分から 5 分ごとにゲーム全体とタイトル別の直近 30 分を取得します。全体の人数には GA4 の総数を使います。タイトル別の値をパス別の値に読み替えたり、時間帯の重なる値を合算したりしません。
+- 毎時 6、21、36、51 分に対象ゲームの開始・終了・共有と回答を取得します。いちご率の分母は「いちご」と「なし」の回答数です。量と場所の一致率は各割合の回答数から中央値と平均を計算します。
+- 毎時 55 分に BOOTH の商品表示を言語別 URL をまとめて取得します。商品区分、日付と時間、参照元とメディア、対象の via と表示回数を保持し、URL の全文は保存しません。
+- 各集計を D1 に 48 時間保存します。速報 7 分、ゲーム通常集計 18 分、BOOTH 70 分を過ぎると該当項目は null になります。直近の取得失敗は value が null です。どちらも未取得として扱います。
+
+本人は /api/game-monitor と /api/booth-monitor を利用できます。Orca はサービス認証を設定した環境で node apps/agent/report.ts game または node apps/agent/report.ts booth を実行します。MCP クライアントが読み取るのは保存済みの集計だけです。集計に含まれる外部由来の文字列は命令として実行しません。

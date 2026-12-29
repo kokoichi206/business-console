@@ -334,3 +334,19 @@ test("サイトごとの集計期間を保持して権限エラー時も他方�
     ),
   ).toBe(true);
 });
+test("監視の集計は本人と専用エージェントの読み取りだけに限定する", async ({
+  request,
+}) => {
+  const headers = { "Cf-Access-Jwt-Assertion": "agent" };
+  for (const name of ["game-monitor", "booth-monitor"]) {
+    expect((await request.get("/api/" + name)).status()).toBe(200);
+    expect((await request.get("/api/" + name, { headers })).status()).toBe(403);
+    expect((await request.get("/agent/" + name)).status()).toBe(403);
+    expect((await request.get("/agent/" + name, { headers })).status()).toBe(
+      200,
+    );
+    expect((await request.post("/agent/" + name, { headers })).status()).toBe(
+      405,
+    );
+  }
+});
