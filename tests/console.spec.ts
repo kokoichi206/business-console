@@ -232,3 +232,33 @@ test("手動更新を拒否された後に別の同期が完了しても警告�
   await expect(sync).toBeEnabled();
   await expect(page.getByRole("alert")).toContainText("更新に失敗しました");
 });
+test("表示中に接続設定が解除されたら更新失敗と未接続を表示する", async ({
+  page,
+}) => {
+  let connected = true;
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify(
+        connected
+          ? {
+              days: [],
+              launches: [],
+              running: false,
+              started: null,
+              error: null,
+            }
+          : null,
+      ),
+    }),
+  );
+  await page.route("**/api/analytics/sync", (route) => {
+    connected = false;
+    return route.fulfill({ status: 503 });
+  });
+  await page.goto("/games");
+  await page.getByRole("button", { name: "最新の実績を取得" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "更新に失敗しました。Google アナリティクスは未接続です。",
+  );
+});

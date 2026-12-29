@@ -92,7 +92,8 @@ export function Analytics({
   if (!visible) return null;
   if (data === null)
     return (
-      <p>
+      <p role={failed || rejected ? "alert" : undefined}>
+        {failed || rejected ? "更新に失敗しました。" : ""}
         Google アナリティクスは未接続です。<a href="/import">CSV を取り込む</a>
       </p>
     );
