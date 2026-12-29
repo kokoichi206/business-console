@@ -17,6 +17,7 @@ export function Analytics({
 }) {
   const [data, setData] = useState<Snapshot | null>();
   const [failed, setFailed] = useState(false);
+  const [rejected, setRejected] = useState(false);
   const [retryRead, setRetryRead] = useState(false);
   const [busy, setBusy] = useState(false);
   async function read() {
@@ -69,6 +70,8 @@ export function Analytics({
       | ["launch", { path: string; launched: number | null }]
   ) {
     setBusy(true);
+    setRejected(false);
+    setRetryRead(false);
     setFailed(false);
     try {
       const response = await fetch("/api/analytics/" + action, {
@@ -77,8 +80,8 @@ export function Analytics({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
+      setRejected(response.status !== 204);
       setData(await read());
-      setFailed(response.status !== 204);
     } catch {
       if (action === "sync") setRetryRead(true);
       setFailed(true);
@@ -119,7 +122,7 @@ export function Analytics({
           {busy || data.running ? "更新中…" : "最新の実績を取得"}
         </button>
       </div>
-      {failed || data.error ? (
+      {failed || rejected || data.error ? (
         <p role="alert">
           更新に失敗しました。
           {data.error === "Google HTTP 403"

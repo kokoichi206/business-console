@@ -205,3 +205,30 @@ test("同期の送信前に切断した場合は古い実績を読み直して�
   await expect(page.getByRole("alert")).toContainText("更新に失敗しました");
   await expect(sync).toBeEnabled();
 });
+
+test("手動更新を拒否された後に別の同期が完了しても警告を残す", async ({
+  page,
+}) => {
+  let reads = 0;
+  await page.route("**/api/analytics", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        days: [],
+        launches: [],
+        running: reads === 2,
+        started: reads === 1 ? null : 1000,
+        error: null,
+      },
+    });
+  });
+  await page.route("**/api/analytics/sync", (route) =>
+    route.fulfill({ status: 403 }),
+  );
+  await page.goto("/games");
+  const sync = page.getByRole("button", { name: "最新の実績を取得" });
+  await sync.click();
+  await expect.poll(() => reads, { timeout: 10000 }).toBeGreaterThan(2);
+  await expect(sync).toBeEnabled();
+  await expect(page.getByRole("alert")).toContainText("更新に失敗しました");
+});
