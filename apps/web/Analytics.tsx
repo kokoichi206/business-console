@@ -5,7 +5,7 @@ import {
   snapshot,
   type Snapshot,
 } from "../../shared/analytics.ts";
-const format = (n: number) => n.toLocaleString("ja-JP");
+import { GameComparison } from "./GameComparison.tsx";
 export function Analytics({
   visible,
   query,
@@ -115,12 +115,13 @@ export function Analytics({
   return (
     <section className="analytics">
       <div className="line">
-        <h2>ゲームの開始イベント</h2>
+        <h2>ゲーム別の開始回数</h2>
         <button
+          aria-label={busy || data.running ? "更新中…" : "最新の実績を取得"}
           disabled={busy || data.running}
           onClick={() => void update("sync", {})}
         >
-          {busy || data.running ? "更新中…" : "最新の実績を取得"}
+          {busy || data.running ? "更新中…" : "更新"}
         </button>
       </div>
       {failed || rejected || data.error ? (
@@ -137,165 +138,37 @@ export function Analytics({
       ) : null}
       {latest && (
         <p>
-          最終取得 {jst(lastFetched).replace("T", " ")}（日本時間）　直近 3
-          日は暫定値です。
+          {jst(lastFetched).slice(5).replace("T", " ")} 取得　再挑戦を含む暫定値
         </p>
       )}
       {latest && !selected && <p>取得期間に開始イベントがありません。</p>}
       {selected && (
-        <>
-          <div className="line periods">
-            <select
-              aria-label="比較方法"
-              value={initial ? "launch" : "recent"}
-              onChange={(e) => filter("period", e.target.value)}
-            >
-              <option value="recent">直近の比較</option>
-              <option value="launch">公開後の比較</option>
-            </select>
-            <select
-              aria-label="比較時間"
-              value={hours}
-              onChange={(e) => filter("window", e.target.value)}
-            >
-              {[3, 6, 24].map((n) => (
-                <option key={n} value={n}>
-                  {n} 時間
-                </option>
-              ))}
-            </select>
-          </div>
-          <p>
-            再挑戦と各ステージの開始を含みます。
-            {!initial &&
-              "取得の 6 時間前までで前期間と比較できる最新の期間を優先します。"}
-          </p>
-          <div className="game header">
-            <span>ページ</span>
-            <span>対象期間</span>
-            <span>開始回数</span>
-            <span>{initial ? "公開後" : "前期間との差"}</span>
-          </div>
-          {list.map((g) => (
-            <button
-              className="game"
-              aria-pressed={selected === g}
-              key={g.path}
-              onClick={() => filter("path", g.path)}
-            >
-              <span>{g.path}</span>
-              {g.total === undefined ? (
-                <span className="unavailable">{g.reason}</span>
-              ) : (
-                <>
-                  <span>
-                    {jst(g.start).slice(5).replace("T", " ")}〜
-                    {jst(g.stop).slice(5).replace("T", " ")}
-                  </span>
-                  <b>{format(g.total)}</b>
-                  <span>
-                    {initial
-                      ? hours + " 時間"
-                      : g.previous == null
-                        ? "—"
-                        : (g.total > g.previous ? "+" : "") +
-                          format(g.total - g.previous)}
-                  </span>
-                </>
-              )}
-            </button>
-          ))}
-          <section key={selected.path}>
-            <h2>{selected.path}</h2>
-            {selected.total !== undefined && (
-              <>
-                <figure>
-                  <figcaption>1 時間ごとの開始回数</figcaption>
-                  <svg
-                    viewBox="0 0 600 112"
-                    role="img"
-                    aria-label="開始回数の推移"
-                  >
-                    {(() => {
-                      const max = Math.max(...selected.bins, 1);
-                      const coords = selected.bins.map((n, i) => ({
-                        x: 6 + (i * 588) / (hours - 1),
-                        y: 105 - (n * 98) / max,
-                        n,
-                      }));
-                      return (
-                        <>
-                          <polyline
-                            points={coords
-                              .map(({ x, y }) => x + "," + y)
-                              .join(" ")}
-                            stroke="currentColor"
-                            fill="none"
-                            strokeWidth="1.5"
-                          />
-                          {coords.map(({ x, y, n }, i) => (
-                            <rect
-                              key={x}
-                              x={x - 3}
-                              y={y - 3}
-                              width="6"
-                              height="6"
-                              fill="currentColor"
-                            >
-                              <title>
-                                {jst(selected.start + i * 3600000).slice(11)}　
-                                {format(n)} 回
-                              </title>
-                            </rect>
-                          ))}
-                        </>
-                      );
-                    })()}
-                  </svg>
-                  <div className="line">
-                    <span>{jst(selected.start).slice(11)}</span>
-                    <span>{jst(selected.stop - 3600000).slice(11)}</span>
-                  </div>
-                </figure>
-                {selected.sources.length > 0 && (
-                  <>
-                    <h3>流入経路別の開始回数</h3>
-                    {selected.sources.map(([source, count]) => (
-                      <div className="line" key={source}>
-                        <span>{source}</span>
-                        <b>{format(count)} 回</b>
-                      </div>
-                    ))}
-                  </>
-                )}
-              </>
-            )}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const value = new FormData(e.currentTarget).get("launched");
-                void update("launch", {
-                  path: selected.path,
-                  launched:
-                    typeof value === "string" && value
-                      ? Date.parse(value + ":00+09:00")
-                      : null,
-                });
-              }}
-            >
-              <label>
-                公開日時（日本時間）
-                <input
-                  type="datetime-local"
-                  name="launched"
-                  max={jst(Date.now())}
-                  defaultValue={selected.launched ? jst(selected.launched) : ""}
-                />
-              </label>
-              <button disabled={busy || data.running}>公開日時を保存</button>
-            </form>
-          </section>
-        </>
+        <GameComparison {...{ list, selected, initial, hours, query, filter }}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const value = new FormData(e.currentTarget).get("launched");
+              void update("launch", {
+                path: selected.path,
+                launched:
+                  typeof value === "string" && value
+                    ? Date.parse(value + ":00+09:00")
+                    : null,
+              });
+            }}
+          >
+            <label>
+              公開日時（日本時間）
+              <input
+                type="datetime-local"
+                name="launched"
+                max={jst(Date.now())}
+                defaultValue={selected.launched ? jst(selected.launched) : ""}
+              />
+            </label>
+            <button disabled={busy || data.running}>公開日時を保存</button>
+          </form>
+        </GameComparison>
       )}
     </section>
   );

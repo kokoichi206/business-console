@@ -149,6 +149,7 @@ test("比較の時間範囲と流入経路を切り替える", async ({ page }) 
             fetched: when + 12 * 3600000,
             points: [
               [when, game, "Direct", 3],
+              [when + 4 * 3600000, "/alpha", "Direct", 1],
               [when + 4 * 3600000, game, "Organic Search", 7],
             ],
           },
@@ -162,15 +163,26 @@ test("比較の時間範囲と流入経路を切り替える", async ({ page }) 
     }),
   );
   await page.goto("/games?window=3");
-  const row = page.locator("button.game");
+  const table = page.getByRole("table", { name: "ゲーム別の開始回数" });
+  const row = table.locator(".game-entry").filter({ hasText: game });
+  const header = table.getByRole("columnheader", { name: "開始回数" });
+  await expect(header).toHaveAttribute("aria-sort", "descending");
+  await header.getByRole("button").click();
+  await expect(table.getByRole("rowheader").first()).toHaveText("/alpha");
+  await table.locator(".game-entry").first().locator("td").first().click();
+  await expect(page.locator("#game-detail h3")).toHaveText("/alpha");
+  await row.getByRole("button").press("Enter");
+  await expect(page.locator("#game-detail h3")).toHaveText(game);
+  await expect(page.locator(".trend .point-count")).toHaveCount(3);
   await expect(row.locator("b")).toHaveText("7");
   await expect(page.getByText("Organic Search")).toBeVisible();
-  await page.getByLabel("比較方法").selectOption("launch");
+  await page.getByRole("button", { name: "公開後", exact: true }).click();
   await expect(row.locator("b")).toHaveText("3");
   await expect(page.getByText("Direct")).toBeVisible();
-  await page.getByLabel("比較時間").selectOption("6");
+  await page.getByRole("button", { name: "6 時間", exact: true }).click();
   await page.reload();
   await expect(row.locator("b")).toHaveText("10");
+  await expect(header).toHaveAttribute("aria-sort", "ascending");
   await page.setViewportSize({ width: 320, height: 720 });
   expect(
     await page.evaluate(
