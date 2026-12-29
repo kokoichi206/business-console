@@ -148,7 +148,7 @@ figure {
   padding: 16px 22px;
   border-radius: 10px;
 }
-svg {
+figure svg {
   display: block;
   width: 100%;
   color: var(--action);
@@ -298,4 +298,106 @@ footer {
   margin-top: 18px;
   padding: 10px 14px;
   background: var(--selected);
+}
+:root {
+  scrollbar-gutter: stable;
+}
+.appearance {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  margin-right: -3px;
+}
+.appearance::before {
+  content: "";
+  position: absolute;
+  inset: 4px 0;
+  z-index: -1;
+  background: light-dark(#e9eeeb, #242d29);
+  border-radius: 24px;
+}
+.appearance label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--hint);
+  cursor: pointer;
+}
+.appearance input[type="radio"] {
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+}
+.appearance svg {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+.appearance label::before {
+  content: "";
+  position: absolute;
+  inset: 7px 3px;
+  z-index: -1;
+  border-radius: 20px;
+}
+.appearance label:has(:checked)::before {
+  background: light-dark(#fff, #40554b);
+}
+.appearance label:has(:checked) {
+  color: var(--action);
+}
+.appearance label:has(:focus-visible)::before {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+.appearance span {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  background: var(--fg);
+  color: var(--bg);
+  padding: 4px 9px;
+  border-radius: 6px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.appearance label:has(:focus-visible) span {
+  visibility: visible;
+}
+@media (hover: hover) {
+  .appearance label:hover {
+    color: var(--fg);
+  }
+  .appearance label:hover span {
+    visibility: visible;
+    transition: visibility 0s 0.4s;
+  }
+}
+@media (pointer: coarse) {
+  .appearance label {
+    width: 44px;
+  }
+}
+@media (max-width: 360px) {
+  header .line {
+    gap: 0;
+  }
+  .brand {
+    font-size: 15px;
+  }
+}
+@media (forced-colors: active) {
+  .appearance label:has(:checked)::before {
+    outline: 2px solid Highlight;
+  }
 }

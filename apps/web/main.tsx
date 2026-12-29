@@ -4,10 +4,47 @@ import { z } from "zod";
 import { key, records, batch, type Publication } from "../../shared/model.ts";
 import { readCsv, ranges, type Games } from "./csv.ts";
 import "./style.css";
-const query = new URLSearchParams(location.search);
-const path = location.pathname;
+import { Appearance } from "./Appearance.tsx";
+import type { MouseEvent } from "react";
+
+function currentPage() {
+  return new URL(location.href);
+}
+function usePage() {
+  const [page, setPage] = useState(currentPage);
+  useEffect(() => {
+    const restore = () => setPage(currentPage());
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  function navigate(url: URL) {
+    if (url.href === location.href) return;
+    history.pushState(null, "", url);
+    setPage(url);
+  }
+  function follow(event: MouseEvent<HTMLAnchorElement>) {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    navigate(new URL(event.currentTarget.href));
+    window.scrollTo(0, 0);
+  }
+  function filter(name: string, value: string) {
+    const next = currentPage();
+    next.searchParams.set(name, value);
+    navigate(next);
+  }
+  return { path: page.pathname, query: page.searchParams, filter, follow };
+}
+
 const intervals = [1, 3, 6, 12, 24];
-const hours = intervals.find((n) => String(n) === query.get("hours")) ?? 24;
+
 const saved = z.array(
   z.tuple([z.string(), z.array(z.tuple([z.string(), z.number()]))]),
 );
@@ -20,12 +57,17 @@ function savedGames(): Games {
     ]),
   );
 }
-function filter(name: string, value: string) {
-  query.set(name, value);
-  location.search = query.toString();
-}
 const format = (value: number) => value.toLocaleString("ja-JP");
-function GameTable({ games }: { games: Games }) {
+function GameTable({
+  games,
+  query,
+  filter,
+}: {
+  games: Games;
+  query: URLSearchParams;
+  filter: (name: string, value: string) => void;
+}) {
+  const hours = intervals.find((n) => String(n) === query.get("hours")) ?? 24;
   const entries = ranges(games, hours);
   const selected =
     entries.find((g) => g.name === query.get("game")) ?? entries[0];
@@ -344,17 +386,18 @@ function Import({ existing }: { existing: Publication[] }) {
   );
 }
 function Dashboard() {
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme);
-  const [posts, setPosts] = useState<Publication[]>();
+  const { path, query, filter, follow } = usePage();
+  const [stored, setPosts] = useState<Publication[]>();
   const [error, setError] = useState(false);
   const [games] = useState(savedGames);
-  const preview = path === "/import" ? null : sessionStorage.getItem("preview");
+  const [temporary] = useState(() => {
+    const raw = sessionStorage.getItem("preview");
+    return raw ? records.parse(JSON.parse(raw)) : null;
+  });
+  const preview = path === "/import" ? null : temporary;
+  const posts = preview ?? stored;
   useEffect(() => {
     async function load() {
-      if (preview) {
-        setPosts(records.parse(JSON.parse(preview)));
-        return;
-      }
       const response = await fetch("/api/publications", { redirect: "error" });
       if (!response.ok) throw Error();
       const value: unknown = await response.json();
@@ -375,23 +418,10 @@ function Dashboard() {
       </a>
       <header>
         <div className="line">
-          <a className="brand" href="/">
+          <a className="brand" href="/" onClick={follow}>
             事業ダッシュボード
           </a>
-          <select
-            aria-label="配色"
-            value={theme}
-            onChange={(e) => {
-              const v = e.target.value;
-              setTheme(v);
-              document.documentElement.dataset.theme = v;
-              localStorage.setItem("theme", v);
-            }}
-          >
-            <option value="auto">端末に合わせる</option>
-            <option value="light">ライト</option>
-            <option value="dark">ダーク</option>
-          </select>
+          <Appearance />
         </div>
         <nav>
           {[
@@ -405,6 +435,7 @@ function Dashboard() {
               key={url}
               aria-current={path === url ? "page" : undefined}
               href={url}
+              onClick={follow}
             >
               {title}
             </a>
@@ -426,7 +457,7 @@ function Dashboard() {
             </button>
           </div>
         )}
-        {error ? (
+        {error && !preview ? (
           <p role="alert">
             読み込めませんでした。<a href={path}>再読み込み</a>
           </p>
@@ -436,7 +467,9 @@ function Dashboard() {
           <Import existing={posts} />
         ) : (
           <>
-            {(path === "/" || path === "/games") && <GameTable games={games} />}
+            {(path === "/" || path === "/games") && (
+              <GameTable games={games} query={query} filter={filter} />
+            )}
             {(path === "/" || path === "/posts") && (
               <Posts posts={other} title="SNS・記事" />
             )}
@@ -459,7 +492,7 @@ function Dashboard() {
                     ? "実績の CSV からプレイ開始回数を比較できます。"
                     : "公開記録と実績の CSV を選んでください。"}
                 </p>
-                <a className="primary" href="/import">
+                <a className="primary" href="/import" onClick={follow}>
                   CSV を取り込む
                 </a>
               </section>

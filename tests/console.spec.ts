@@ -29,7 +29,7 @@ test("本人とエージェントの権限を分離する", async ({ request }) 
 });
 test("取り込みと再読み込み", async ({ page }) => {
   await page.goto("/import");
-  await page.getByLabel("配色").selectOption("dark");
+  await page.getByRole("radio", { name: "ダーク" }).check();
   await page.locator("input[type=file]").setInputFiles([
     {
       name: "posts.csv",
@@ -53,8 +53,8 @@ test("取り込みと再読み込み", async ({ page }) => {
   await page.getByLabel("集計期間").selectOption("3");
   await expect(page).toHaveURL(/hours=3/);
   await page.reload();
-  await expect(page.locator("svg rect")).toHaveCount(1);
-  await expect(page.getByLabel("配色")).toHaveValue("dark");
+  await expect(page.locator("figure svg rect")).toHaveCount(1);
+  await expect(page.getByRole("radio", { name: "ダーク" })).toBeChecked();
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: 800 });
     expect(
@@ -68,18 +68,41 @@ test("タブ内での確認では実績を送信しない", async ({ page }) => 
     if (r.method() === "POST") writes.push(r.url());
   });
   await page.goto("/import");
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({
-      name: "posts.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        "媒体,アカウント,投稿 ID,公開日時,状態,公開 URL\nX,一時表示,preview,2026-11-01,公開,https://example.com/sample",
-      ),
-    });
+  await page.locator("input[type=file]").setInputFiles({
+    name: "posts.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "媒体,アカウント,投稿 ID,公開日時,状態,公開 URL\nX,一時表示,preview,2026-11-01,公開,https://example.com/sample",
+    ),
+  });
   await page.getByText("全件をこのタブで確認").click();
   await expect(page.locator(".post")).toContainText("一時表示");
   await page.getByText("確認を終了").click();
   await expect(page.locator("main")).not.toContainText("一時表示");
   expect(writes).toEqual([]);
+});
+test("タブ切り替えと履歴移動で文書と公開記録を再取得しない", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (r) => {
+    if (
+      r.resourceType() === "document" ||
+      r.url().endsWith("/api/publications")
+    )
+      requests.push(new URL(r.url()).pathname);
+  });
+  await page.goto("/");
+  await expect(page.locator(".loading")).toHaveCount(0);
+  const nav = page.getByRole("navigation");
+  for (const name of ["SNS・記事", "動画", "ゲーム", "取り込み", "全体"]) {
+    const link = nav.getByRole("link", { name });
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "page");
+  }
+  await page.goBack();
+  await expect(page).toHaveURL(/\/import$/);
+  await page.goForward();
+  await expect(nav.getByText("全体")).toHaveAttribute("aria-current", "page");
+  expect(requests).toEqual(["/", "/api/publications"]);
 });
