@@ -274,3 +274,63 @@ test("表示中に接続設定が解除されたら更新失敗と未接続を�
     "更新に失敗しました。Google アナリティクスは未接続です。",
   );
 });
+
+test("サイトごとの集計期間を保持して権限エラー時も他方の実績を表示する", async ({
+  page,
+  request,
+}) => {
+  expect(
+    (
+      await request.get("/api/sites", {
+        headers: { "Cf-Access-Jwt-Assertion": "agent" },
+      })
+    ).status(),
+  ).toBe(403);
+  expect(
+    (
+      await request.post("/api/sites/sync", {
+        headers: { Origin: "https://example.org" },
+        data: {},
+      })
+    ).status(),
+  ).toBe(403);
+  const fetched = Date.parse("2026-12-30T01:00:00+09:00");
+  await page.route("**/api/sites", (r) =>
+    r.fulfill({
+      json: [
+        {
+          id: "blog",
+          failed: false,
+          snapshot: {
+            fetched,
+            rows: [
+              ["2026-12-29", "page_view", 7],
+              ["2026-12-30", "page_view", 3],
+            ],
+          },
+        },
+        {
+          id: "shop",
+          failed: true,
+          snapshot: { fetched, rows: [["2026-12-29", "select_item", 2]] },
+        },
+      ],
+    }),
+  );
+  await page.goto("/sites");
+  const blog = page.getByRole("table", { name: "はてなブログ" });
+  await expect(blog.getByRole("cell")).toHaveText("10");
+  await expect(
+    page.getByRole("table", { name: "ひとり素材店" }).getByRole("cell"),
+  ).toHaveText("2");
+  await expect(page.getByRole("alert")).toContainText("前回の実績");
+  await page.getByRole("button", { name: "今日" }).click();
+  await page.reload();
+  await expect(blog.getByRole("cell")).toHaveText("3");
+  await page.setViewportSize({ width: 320, height: 740 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+});

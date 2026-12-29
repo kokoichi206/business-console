@@ -8,9 +8,12 @@ import {
   point,
   type Point,
 } from "../../shared/analytics.ts";
-const config = z.object({
+const property = z.object({
   property: z.string().regex(/^\d+$/),
   host: z.hostname(),
+});
+const config = property.extend({
+  sites: z.object({ blog: property, shop: property }).optional(),
   email: z.email(),
   key: z.string(),
 });
@@ -19,7 +22,7 @@ export function connection(env: Bindings) {
   return { ...c, scope: c.property + "@" + c.host };
 }
 type Config = ReturnType<typeof connection>;
-async function post(
+export async function post(
   url: string,
   body: string | URLSearchParams,
   token?: string,
@@ -37,7 +40,7 @@ async function post(
   const data: unknown = await res.json();
   return data;
 }
-async function access(c: Config) {
+export async function access(c: Config) {
   const url = "https://oauth2.googleapis.com/token";
   const key = await importPKCS8(c.key, "RS256");
   const assertion = await new SignJWT({
@@ -59,14 +62,15 @@ async function access(c: Config) {
     ),
   ).access_token;
 }
-const cell = z.object({ value: z.string() });
+export const cell = z.object({ value: z.string() });
+export const metadata = z.object({
+  timeZone: z.literal("Asia/Tokyo"),
+  subjectToThresholding: z.boolean().optional(),
+  dataLossFromOtherRow: z.boolean().optional(),
+  samplingMetadatas: z.array(z.unknown()).optional(),
+});
 const report = z.object({
-  metadata: z.object({
-    timeZone: z.literal("Asia/Tokyo"),
-    subjectToThresholding: z.boolean().optional(),
-    dataLossFromOtherRow: z.boolean().optional(),
-    samplingMetadatas: z.array(z.unknown()).optional(),
-  }),
+  metadata,
   rowCount: z.int().nonnegative().default(0),
   rows: z
     .array(

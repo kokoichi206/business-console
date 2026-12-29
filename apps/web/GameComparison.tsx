@@ -1,3 +1,5 @@
+import { SortHeader } from "./SortHeader.tsx";
+import { Choice } from "./Choice.tsx";
 import { Fragment, useSyncExternalStore, type ReactNode } from "react";
 import { jst, type compare } from "../../shared/analytics.ts";
 type Game = ReturnType<typeof compare>[number];
@@ -9,32 +11,6 @@ function subscribe(listener: () => void) {
   return () => mobile.removeEventListener("change", listener);
 }
 const isMobile = () => mobile.matches;
-
-export function Choice({
-  name,
-  choices,
-  value,
-  onChange,
-}: {
-  name: string;
-  choices: readonly (readonly [string, string])[];
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div className="choice" role="group" aria-label={name}>
-      {choices.map(([key, label]) => (
-        <button
-          key={key}
-          aria-pressed={value === key}
-          onClick={() => onChange(key)}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function Trend({ bins, start }: { bins: number[]; start: number }) {
   const max = Math.max(2, ...bins);
@@ -217,51 +193,23 @@ export function GameComparison({
           <thead>
             <tr>
               {visible.map((c) => (
-                <th
-                  scope="col"
+                <SortHeader
                   key={c.id}
+                  label={c.label}
+                  active={c === column}
+                  asc={asc}
                   title={
                     c.id === "change" ? "直前の同じ長さの期間との差" : undefined
                   }
-                  aria-sort={
-                    c === column
-                      ? asc
-                        ? "ascending"
-                        : "descending"
-                      : undefined
+                  onClick={() =>
+                    filter(
+                      "sort",
+                      (c === column ? asc : c.id !== "path")
+                        ? "-" + c.id
+                        : c.id,
+                    )
                   }
-                >
-                  <button
-                    onClick={() =>
-                      filter(
-                        "sort",
-                        (c === column ? asc : c.id !== "path")
-                          ? "-" + c.id
-                          : c.id,
-                      )
-                    }
-                  >
-                    {c.label}
-                    <svg
-                      aria-hidden="true"
-                      width="12"
-                      height="16"
-                      viewBox="0 0 12 16"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.6"
-                    >
-                      <path
-                        opacity={c === column && !asc ? 0 : 1}
-                        d="M2 7l4-4 4 4"
-                      />
-                      <path
-                        opacity={c === column && asc ? 0 : 1}
-                        d="M2 9l4 4 4-4"
-                      />
-                    </svg>
-                  </button>
-                </th>
+                />
               ))}
             </tr>
           </thead>

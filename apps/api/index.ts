@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, jwtVerify, errors } from "jose";
 import { createApp } from "./app.ts";
 let keys: ReturnType<typeof createRemoteJWKSet> | undefined;
+import { syncSites } from "./siteEvents.ts";
 import { sync } from "./analytics.ts";
 import type { Bindings } from "./app.ts";
 const app = createApp(async (env, role, token) => {
@@ -26,8 +27,10 @@ const app = createApp(async (env, role, token) => {
 
 export default {
   fetch: app.fetch,
-  scheduled(_event: unknown, env: Bindings) {
+  async scheduled(_event: unknown, env: Bindings) {
     if (!env.ANALYTICS) return;
-    return sync(env);
+    const runs = await Promise.allSettled([sync(env), syncSites(env)]);
+    if (runs.some((r) => r.status === "rejected"))
+      throw Error("Analytics sync failed");
   },
 };

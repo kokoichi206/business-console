@@ -643,3 +643,75 @@ footer {
     font-size: 12px;
   }
 }
+.sites .choice {
+  width: fit-content;
+  margin-top: 16px;
+}
+.site-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+.site-pair > section {
+  margin: 24px 0 0;
+  min-width: 0;
+}
+.site-pair h3 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+.site-pair table {
+  margin-top: 12px;
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 15px;
+}
+.site-pair :is(th, td) {
+  font-weight: 400;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+.site-pair thead {
+  color: var(--hint);
+  font-size: 14px;
+}
+.site-pair tr > :last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+.site-pair td {
+  font-weight: 600;
+}
+@media (max-width: 800px) {
+  .site-pair {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  nav {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 400px) {
+  nav a {
+    font-size: 12px;
+  }
+  nav {
+    gap: 3px;
+  }
+}
+.site-pair thead th {
+  padding: 0;
+}
+.site-pair th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+}
+.site-pair [aria-sort] svg {
+  color: var(--action);
+}

@@ -1,6 +1,8 @@
 import type { D1Database } from "@cloudflare/workers-types";
+import { loadSites, syncSites } from "./siteEvents.ts";
 import { connection, load, sync } from "./analytics.ts";
 import { launch } from "../../shared/analytics.ts";
+import { createMiddleware } from "hono/factory";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { batch, records } from "../../shared/model.ts";
@@ -42,13 +44,25 @@ export function createApp(
   app.get("/api/analytics", async (c) =>
     c.json(c.env.ANALYTICS ? await load(c.env) : null),
   );
-  app.use("/api/analytics/*", bodyLimit({ maxSize: 1024 }), async (c, next) => {
+  app.get("/api/sites", async (c) =>
+    c.json(c.env.ANALYTICS ? await loadSites(c.env) : []),
+  );
+  const writes = createMiddleware<{ Bindings: Bindings }>(async (c, next) => {
     if (
       c.req.header("Origin") !== new URL(c.req.url).origin ||
       c.req.header("Content-Type") !== "application/json"
     )
       return c.body(null, 403);
     await next();
+  });
+  for (const path of ["/api/analytics/*", "/api/sites/*"])
+    app.use(path, bodyLimit({ maxSize: 1024 }), writes);
+  app.post("/api/sites/sync", async (c) => {
+    if (!c.env.ANALYTICS || !connection(c.env).sites) return c.body(null, 503);
+    const task = syncSites(c.env);
+    c.executionCtx.waitUntil(task);
+    await task;
+    return c.body(null, 204);
   });
   app.post("/api/analytics/sync", async (c) => {
     if (!c.env.ANALYTICS) return c.body(null, 503);
