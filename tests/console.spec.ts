@@ -112,3 +112,153 @@ test("タブ切り替えと履歴移動で文書と公開記録を再取得し�
   await expect(nav.getByText("全体")).toHaveAttribute("aria-current", "page");
   expect(requests).toEqual(["/", "/api/publications"]);
 });
+test("ゲームの分析は本人に限定し異なるサイトからの更新を拒否する", async ({
+  request,
+}) => {
+  const headers = { "Cf-Access-Jwt-Assertion": "agent" };
+  expect((await request.get("/api/analytics", { headers })).status()).toBe(403);
+  expect((await request.get("/agent/analytics", { headers })).status()).toBe(
+    404,
+  );
+  expect(
+    (
+      await request.post("/api/analytics/sync", {
+        headers: { Origin: "https://example.org" },
+        data: {},
+      })
+    ).status(),
+  ).toBe(403);
+  expect(
+    (
+      await request.post("/api/analytics/launch", {
+        headers: { Origin: "http://127.0.0.1:8791" },
+        data: { path: "/demo", launched: 999999999999999 },
+      })
+    ).status(),
+  ).toBe(400);
+});
+test("比較の時間範囲と流入経路を切り替える", async ({ page }) => {
+  const when = Date.parse("2026-11-02T12:00:00+09:00");
+  const game = "/demo";
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({
+      json: {
+        days: [
+          {
+            day: "2026-11-02",
+            fetched: when + 12 * 3600000,
+            points: [
+              [when, game, "Direct", 3],
+              [when + 4 * 3600000, game, "Organic Search", 7],
+            ],
+          },
+          { day: "2026-11-01", fetched: when + 12 * 3600000, points: [] },
+        ],
+        launches: [{ path: game, launched: when }],
+        started: null,
+        running: false,
+        error: null,
+      },
+    }),
+  );
+  await page.goto("/games?window=3");
+  const row = page.locator("button.game");
+  await expect(row.locator("b")).toHaveText("7");
+  await expect(page.getByText("Organic Search")).toBeVisible();
+  await page.getByLabel("比較方法").selectOption("launch");
+  await expect(row.locator("b")).toHaveText("3");
+  await expect(page.getByText("Direct")).toBeVisible();
+  await page.getByLabel("比較時間").selectOption("6");
+  await page.reload();
+  await expect(row.locator("b")).toHaveText("10");
+  await page.setViewportSize({ width: 320, height: 720 });
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.getBoundingClientRect().width,
+    ),
+  ).toBe(true);
+});
+
+test("同期の送信前に切断した場合は古い実績を読み直しても失敗を表示する", async ({
+  page,
+}) => {
+  let reads = 0;
+  await page.route("**/api/analytics", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        days: [],
+        launches: [],
+        running: false,
+        started: null,
+        error: null,
+      },
+    });
+  });
+  await page.route("**/api/analytics/sync", (route) => route.abort());
+  await page.goto("/games");
+  const sync = page.getByRole("button", { name: "最新の実績を取得" });
+  await sync.click();
+  await expect.poll(() => reads, { timeout: 10000 }).toBeGreaterThan(1);
+  await expect(page.getByRole("alert")).toContainText("更新に失敗しました");
+  await expect(sync).toBeEnabled();
+});
+
+test("手動更新を拒否された後に別の同期が完了しても警告を残す", async ({
+  page,
+}) => {
+  let reads = 0;
+  await page.route("**/api/analytics", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        days: [],
+        launches: [],
+        running: reads === 2,
+        started: reads === 1 ? null : 1000,
+        error: null,
+      },
+    });
+  });
+  await page.route("**/api/analytics/sync", (route) =>
+    route.fulfill({ status: 403 }),
+  );
+  await page.goto("/games");
+  const sync = page.getByRole("button", { name: "最新の実績を取得" });
+  await sync.click();
+  await expect.poll(() => reads, { timeout: 10000 }).toBeGreaterThan(2);
+  await expect(sync).toBeEnabled();
+  await expect(page.getByRole("alert")).toContainText("更新に失敗しました");
+});
+test("表示中に接続設定が解除されたら更新失敗と未接続を表示する", async ({
+  page,
+}) => {
+  let connected = true;
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify(
+        connected
+          ? {
+              days: [],
+              launches: [],
+              running: false,
+              started: null,
+              error: null,
+            }
+          : null,
+      ),
+    }),
+  );
+  await page.route("**/api/analytics/sync", (route) => {
+    connected = false;
+    return route.fulfill({ status: 503 });
+  });
+  await page.goto("/games");
+  await page.getByRole("button", { name: "最新の実績を取得" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "更新に失敗しました。Google アナリティクスは未接続です。",
+  );
+});

@@ -1,10 +1,13 @@
-import type {D1Database} from "@cloudflare/workers-types";
+import type { D1Database } from "@cloudflare/workers-types";
+import { connection, load, sync } from "./analytics.ts";
+import { launch } from "../../shared/analytics.ts";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { batch, records } from "../../shared/model.ts";
 export type Bindings = {
   DB: D1Database;
-  ASSETS: {fetch(request:Request):Promise<Response>};
+  ANALYTICS: string;
+  ASSETS: { fetch(request: Request): Promise<Response> };
   TEAM: string;
   OWNER_AUD: string;
   AGENT_AUD: string;
@@ -35,6 +38,49 @@ export function createApp(
       "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     );
     await next();
+  });
+  app.get("/api/analytics", async (c) =>
+    c.json(c.env.ANALYTICS ? await load(c.env) : null),
+  );
+  app.use("/api/analytics/*", bodyLimit({ maxSize: 1024 }), async (c, next) => {
+    if (
+      c.req.header("Origin") !== new URL(c.req.url).origin ||
+      c.req.header("Content-Type") !== "application/json"
+    )
+      return c.body(null, 403);
+    await next();
+  });
+  app.post("/api/analytics/sync", async (c) => {
+    if (!c.env.ANALYTICS) return c.body(null, 503);
+    const task = sync(c.env);
+    c.executionCtx.waitUntil(task);
+    await task;
+    return c.body(null, 204);
+  });
+  app.post("/api/analytics/launch", async (c) => {
+    const body: unknown = await c.req.json();
+    const result = launch.safeParse(body);
+    if (
+      !result.success ||
+      (result.data.launched !== null && result.data.launched > Date.now())
+    )
+      return c.body(null, 400);
+    if (!c.env.ANALYTICS) return c.body(null, 503);
+    const { scope } = connection(c.env);
+    const { path, launched } = result.data;
+    if (launched === null)
+      await c.env.DB.prepare(
+        "DELETE FROM game_launches WHERE scope=? AND path=?",
+      )
+        .bind(scope, path)
+        .run();
+    else
+      await c.env.DB.prepare(
+        "INSERT INTO game_launches VALUES(?,?,?) ON CONFLICT(scope,path) DO UPDATE SET launched=excluded.launched",
+      )
+        .bind(scope, path, launched)
+        .run();
+    return c.body(null, 204);
   });
   app.post(
     "/api/publications",

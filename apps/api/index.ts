@@ -1,7 +1,9 @@
 import { createRemoteJWKSet, jwtVerify, errors } from "jose";
 import { createApp } from "./app.ts";
 let keys: ReturnType<typeof createRemoteJWKSet> | undefined;
-export default createApp(async (env, role, token) => {
+import { sync } from "./analytics.ts";
+import type { Bindings } from "./app.ts";
+const app = createApp(async (env, role, token) => {
   const audience = role === "agent" ? env.AGENT_AUD : env.OWNER_AUD;
   if (!token || !env.TEAM || !audience) return false;
   const issuer = "https://" + env.TEAM;
@@ -21,3 +23,11 @@ export default createApp(async (env, role, token) => {
     throw error;
   }
 });
+
+export default {
+  fetch: app.fetch,
+  scheduled(_event: unknown, env: Bindings) {
+    if (!env.ANALYTICS) return;
+    return sync(env);
+  },
+};

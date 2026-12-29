@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { compare, hour, type Snapshot } from "../shared/analytics.ts";
+import { decode } from "../apps/api/analytics.ts";
+const day = "2026-11-02";
+const value = (value: string) => ({ value });
+const metadata = { timeZone: "Asia/Tokyo" };
+const response = {
+  metadata,
+  rowCount: 1,
+  rows: [
+    {
+      dimensionValues: ["202611020003", "/demo/", "Direct"].map(value),
+      metricValues: [value("2")],
+    },
+  ],
+};
+void test("GA4 の不完全な日と異なるタイムゾーンを除外する", () => {
+  for (const mismatch of [
+    { rowCount: 2 },
+    { metadata: { ...metadata, dataLossFromOtherRow: true } },
+    { metadata: { ...metadata, subjectToThresholding: true } },
+    { metadata: { timeZone: "UTC" } },
+  ])
+    assert.throws(() => decode({ ...response, ...mismatch }, day));
+  assert.deepEqual(decode({ metadata }, day), []);
+});
+void test("日本時間の深夜をまたぐ比較と公開後の半開区間", () => {
+  const launch = Date.parse("2026-11-01T21:04:00+09:00");
+  const fetched = Date.parse("2026-11-02T08:02:00+09:00");
+  const data: Snapshot = {
+    days: [
+      { day, fetched, points: decode(response, day) },
+      {
+        day: "2026-11-01",
+        fetched,
+        points: [
+          [launch, "/demo", "Direct", 1],
+          [launch + 3 * hour - 300000, "/demo", "Organic", 5],
+        ],
+      },
+    ],
+    error: null,
+    started: null,
+    running: false,
+    launches: [{ path: "/demo", launched: launch }],
+  };
+  assert.equal(compare(data, 3, false)[0]?.total, 7);
+  assert.equal(compare(data, 3, true)[0]?.total, 8);
+  data.launches[0] = { path: "/demo", launched: launch - 60000 };
+  assert.equal(compare(data, 3, true)[0]?.total, 6);
+  data.days.pop();
+  assert.equal(compare(data, 3, true)[0]?.total, undefined);
+});
+
+void test("最新日の取得に失敗したら直前の揃った期間を使う", () => {
+  const midnight = Date.parse(day + "T00:00:00+09:00");
+  const data: Snapshot = {
+    days: [
+      { day, fetched: midnight + 8 * hour, points: decode(response, day) },
+      { day: "2026-11-01", fetched: midnight + 12 * hour, points: [] },
+    ],
+    error: day,
+    started: null,
+    running: false,
+    launches: [],
+  };
+  assert.equal(compare(data, 3, false)[0]?.stop, midnight + 2 * hour);
+  assert.equal(compare(data, 3, false)[0]?.total, 2);
+});
+
+void test("前期間まで揃う最新の区間を優先し単独なら差分を空にする", () => {
+  const fetched = Date.parse("2026-11-06T06:00:00+09:00");
+  const data: Snapshot = {
+    days: ["05", "03", "02"].map((n) => ({
+      day: "2026-11-" + n,
+      fetched,
+      points: [],
+    })),
+    launches: [{ path: "/demo", launched: 0 }],
+    started: null,
+    running: false,
+    error: null,
+  };
+  assert.equal(
+    compare(data, 24, false)[0]?.stop,
+    Date.parse("2026-11-04T00:00:00+09:00"),
+  );
+  data.days.splice(1);
+  assert.equal(
+    compare(data, 24, false)[0]?.stop,
+    Date.parse("2026-11-06T00:00:00+09:00"),
+  );
+  assert.equal(compare(data, 24, false)[0]?.previous, null);
+});

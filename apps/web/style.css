@@ -401,3 +401,41 @@ footer {
     outline: 2px solid Highlight;
   }
 }
+.analytics .periods {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.analytics .game {
+  grid-template-columns: 1.2fr 2fr 1fr 1fr;
+}
+.analytics .unavailable {
+  grid-column: 2/-1;
+  color: var(--hint);
+}
+.analytics form {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-block: 24px;
+}
+.analytics form label {
+  padding: 0;
+  border: none;
+  flex-wrap: wrap;
+}
+.analytics form input {
+  font: inherit;
+  padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+@media (max-width: 650px) {
+  .analytics .game {
+    grid-template-columns: 1.2fr 1.5fr 1fr 1fr;
+  }
+  .analytics .game span {
+    overflow-wrap: anywhere;
+  }
+}
