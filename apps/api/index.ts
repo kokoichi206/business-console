@@ -1,0 +1,23 @@
+import { createRemoteJWKSet, jwtVerify, errors } from "jose";
+import { createApp } from "./app.ts";
+let keys: ReturnType<typeof createRemoteJWKSet> | undefined;
+export default createApp(async (env, role, token) => {
+  const audience = role === "agent" ? env.AGENT_AUD : env.OWNER_AUD;
+  if (!token || !env.TEAM || !audience) return false;
+  const issuer = "https://" + env.TEAM;
+  keys ??= createRemoteJWKSet(new URL(issuer + "/cdn-cgi/access/certs"));
+  try {
+    const { payload } = await jwtVerify(token, keys, {
+      issuer,
+      audience,
+      algorithms: ["RS256"],
+      requiredClaims: ["exp"],
+    });
+    return role === "owner"
+      ? typeof payload.email === "string"
+      : Boolean(env.CLIENT_ID) && payload.common_name === env.CLIENT_ID;
+  } catch (error) {
+    if (error instanceof errors.JOSEError) return false;
+    throw error;
+  }
+});
