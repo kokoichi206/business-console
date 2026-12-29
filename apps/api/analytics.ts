@@ -279,6 +279,7 @@ export async function load(env: Bindings) {
       points: readPoints(payload),
     })),
     launches,
+    started: last?.started ?? null,
     error:
       last?.error ?? (last?.finished === null && !running ? "timeout" : null),
     running,

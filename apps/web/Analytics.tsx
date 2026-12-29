@@ -23,7 +23,9 @@ export function Analytics({
     const response = await fetch("/api/analytics", { redirect: "error" });
     if (!response.ok) throw Error();
     const json: unknown = await response.json();
-    setData(snapshot.nullable().parse(json));
+    const result = snapshot.nullable().parse(json);
+    setData(result);
+    return result;
   }
   useEffect(() => {
     void read().catch(() => setFailed(true));
@@ -36,8 +38,13 @@ export function Analytics({
       timer = setTimeout(
         () =>
           void read()
-            .then(() => {
-              setFailed(false);
+            .then((result) => {
+              if (!active) return;
+              setFailed(
+                retryRead &&
+                  !result?.running &&
+                  result?.started === data?.started,
+              );
               setRetryRead(false);
             })
             .catch(() => {

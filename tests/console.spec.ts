@@ -155,6 +155,7 @@ test("比較の時間範囲と流入経路を切り替える", async ({ page }) 
           { day: "2026-11-01", fetched: when + 12 * 3600000, points: [] },
         ],
         launches: [{ path: game, launched: when }],
+        started: null,
         running: false,
         error: null,
       },
@@ -178,4 +179,29 @@ test("比較の時間範囲と流入経路を切り替える", async ({ page }) 
         document.documentElement.getBoundingClientRect().width,
     ),
   ).toBe(true);
+});
+
+test("同期の送信前に切断した場合は古い実績を読み直しても失敗を表示する", async ({
+  page,
+}) => {
+  let reads = 0;
+  await page.route("**/api/analytics", (route) => {
+    reads++;
+    return route.fulfill({
+      json: {
+        days: [],
+        launches: [],
+        running: false,
+        started: null,
+        error: null,
+      },
+    });
+  });
+  await page.route("**/api/analytics/sync", (route) => route.abort());
+  await page.goto("/games");
+  const sync = page.getByRole("button", { name: "最新の実績を取得" });
+  await sync.click();
+  await expect.poll(() => reads, { timeout: 10000 }).toBeGreaterThan(1);
+  await expect(page.getByRole("alert")).toContainText("更新に失敗しました");
+  await expect(sync).toBeEnabled();
 });

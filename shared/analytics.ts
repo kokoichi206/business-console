@@ -30,6 +30,7 @@ export const snapshot = z.object({
   ),
   launches: z.array(launch),
   error: z.string().nullable(),
+  started: z.int().nullable(),
   running: z.boolean(),
 });
 export type Snapshot = z.infer<typeof snapshot>;

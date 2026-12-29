@@ -41,6 +41,7 @@ void test("日本時間の深夜をまたぐ比較と公開後の半開区間", 
       },
     ],
     error: null,
+    started: null,
     running: false,
     launches: [{ path: "/demo", launched: launch }],
   };
@@ -60,6 +61,7 @@ void test("最新日の取得に失敗したら直前の揃った期間を使う
       { day: "2026-11-01", fetched: midnight + 12 * hour, points: [] },
     ],
     error: day,
+    started: null,
     running: false,
     launches: [],
   };
