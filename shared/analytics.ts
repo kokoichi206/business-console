@@ -62,17 +62,19 @@ export function compare(data: Snapshot, hours: number, initial: boolean) {
     }
     return true;
   };
+  const candidates = data.days
+    .map((d) =>
+      Math.min(
+        Date.parse(d.day + "T00:00:00+09:00") + day,
+        Math.floor(d.fetched / hour) * hour - 6 * hour,
+      ),
+    )
+    .sort((a, b) => b - a);
   const end = initial
     ? cutoff
-    : (data.days
-        .map((d) =>
-          Math.min(
-            Date.parse(d.day + "T00:00:00+09:00") + day,
-            Math.floor(d.fetched / hour) * hour - 6 * hour,
-          ),
-        )
-        .sort((a, b) => b - a)
-        .find((stop) => valid(stop - hours * hour, stop)) ?? cutoff);
+    : (candidates.find((stop) => valid(stop - 2 * hours * hour, stop)) ??
+      candidates.find((stop) => valid(stop - hours * hour, stop)) ??
+      cutoff);
   return [...paths]
     .map((path) => {
       const launched = data.launches.find((l) => l.path === path)?.launched;

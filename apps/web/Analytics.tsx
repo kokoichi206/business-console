@@ -23,12 +23,12 @@ export function Analytics({
     const response = await fetch("/api/analytics", { redirect: "error" });
     if (!response.ok) throw Error();
     const json: unknown = await response.json();
-    const result = snapshot.nullable().parse(json);
-    setData(result);
-    return result;
+    return snapshot.nullable().parse(json);
   }
   useEffect(() => {
-    void read().catch(() => setFailed(true));
+    void read()
+      .then(setData)
+      .catch(() => setFailed(true));
   }, []);
   useEffect(() => {
     if ((!data?.running && !retryRead) || busy) return;
@@ -40,6 +40,7 @@ export function Analytics({
           void read()
             .then((result) => {
               if (!active) return;
+              setData(result);
               setFailed(
                 retryRead &&
                   !result?.running &&
@@ -76,11 +77,8 @@ export function Analytics({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (response.status !== 204) {
-        await read();
-        throw Error();
-      }
-      await read();
+      setData(await read());
+      setFailed(response.status !== 204);
     } catch {
       if (action === "sync") setRetryRead(true);
       setFailed(true);
@@ -165,7 +163,8 @@ export function Analytics({
           </div>
           <p>
             再挑戦と各ステージの開始を含みます。
-            {!initial && "取得の 6 時間前まででデータが揃う最新の期間です。"}
+            {!initial &&
+              "取得の 6 時間前までで前期間と比較できる最新の期間を優先します。"}
           </p>
           <div className="game header">
             <span>ページ</span>

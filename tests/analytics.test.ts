@@ -68,3 +68,28 @@ void test("最新日の取得に失敗したら直前の揃った期間を使う
   assert.equal(compare(data, 3, false)[0]?.stop, midnight + 2 * hour);
   assert.equal(compare(data, 3, false)[0]?.total, 2);
 });
+
+void test("前期間まで揃う最新の区間を優先し単独なら差分を空にする", () => {
+  const fetched = Date.parse("2026-11-06T06:00:00+09:00");
+  const data: Snapshot = {
+    days: ["05", "03", "02"].map((n) => ({
+      day: "2026-11-" + n,
+      fetched,
+      points: [],
+    })),
+    launches: [{ path: "/demo", launched: 0 }],
+    started: null,
+    running: false,
+    error: null,
+  };
+  assert.equal(
+    compare(data, 24, false)[0]?.stop,
+    Date.parse("2026-11-04T00:00:00+09:00"),
+  );
+  data.days.splice(1);
+  assert.equal(
+    compare(data, 24, false)[0]?.stop,
+    Date.parse("2026-11-06T00:00:00+09:00"),
+  );
+  assert.equal(compare(data, 24, false)[0]?.previous, null);
+});
