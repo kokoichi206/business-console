@@ -38,3 +38,22 @@ export const pageReports = z.array(
   }),
 );
 export type PageReport = z.infer<typeof pageReports>[number];
+
+export const gameInterval = z.enum(["30", "60"]);
+export type GameInterval = z.infer<typeof gameInterval>;
+export const gameIntervalRequest = z
+  .object({
+    minutes: gameInterval,
+    end: z.int().positive().optional(),
+  })
+  .refine(
+    ({ minutes, end }) =>
+      end === undefined || end % (Number(minutes) * 60000) === 0,
+  );
+export type GameIntervalRequest = z.infer<typeof gameIntervalRequest>;
+export const gameIntervalReport = z.object({
+  latest: z.int(),
+  end: z.int(),
+  rows: pageRow.array(),
+});
+export type GameIntervalReport = z.infer<typeof gameIntervalReport>;

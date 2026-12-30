@@ -1,0 +1,130 @@
+import { generateKeyPairSync } from "node:crypto";
+import app from "./local.ts";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { gameIntervalRequest } from "@business-console/contracts/site-events";
+import { hour } from "@business-console/contracts/analytics";
+import { minuteRange } from "../apps/api/gameIntervals.ts";
+
+void test("区間の終端を含めず日本時間の午前 0 時で集計日を切り替える", () => {
+  const midnight = Date.parse("2026-12-31T00:00:00+09:00");
+  const previous = minuteRange(midnight - hour / 2, midnight);
+  const recent = minuteRange(midnight, midnight + hour / 2);
+  assert.deepEqual(previous.dateRanges, [
+    { startDate: "2026-12-30", endDate: "2026-12-30" },
+  ]);
+  assert.deepEqual(recent.dateRanges, [
+    { startDate: "2026-12-31", endDate: "2026-12-31" },
+  ]);
+  const slots = previous.filter.inListFilter.values;
+  assert.equal(slots.length, 30);
+  assert.equal(slots[0], "202612302330");
+  assert.equal(slots.at(-1), "202612302359");
+  assert.equal(recent.filter.inListFilter.values[0], "202612310000");
+  const wholeHour = minuteRange(midnight - hour, midnight);
+  assert.equal(new Set(wholeHour.filter.inListFilter.values).size, 60);
+  assert.deepEqual(wholeHour.filter.inListFilter.values.slice(30), slots);
+});
+
+void test("30 分と 1 時間の境界以外を時間比較の終了時刻に指定できない", () => {
+  const end = Date.parse("2026-12-30T10:30:00+09:00");
+  assert(gameIntervalRequest.safeParse({ minutes: "30", end }).success);
+  assert(!gameIntervalRequest.safeParse({ minutes: "60", end }).success);
+  assert(
+    !gameIntervalRequest.safeParse({ minutes: "30", end: end - 1 }).success,
+  );
+  assert(!gameIntervalRequest.safeParse({ minutes: "15" }).success);
+});
+
+void test("GA4 の最新イベントがある区間を除きパスとイベントごとに両期間の人数を直接取得する", async (t) => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const ANALYTICS = JSON.stringify({
+    property: "123",
+    host: "demo.example.org",
+    email: "viewer@example.org",
+    key: privateKey.export({ type: "pkcs8", format: "pem" }),
+  });
+  const end = Date.parse("2026-12-30T14:30:00+09:00");
+  const reports: unknown[] = [];
+  const metadata = { timeZone: "Asia/Tokyo" };
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, options: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token")
+        return Response.json({ access_token: "test" });
+      assert.equal(
+        url,
+        "https://analyticsdata.googleapis.com/v1beta/properties/123:runReport",
+      );
+      const report: unknown = await new Request(url, options).json();
+      reports.push(report);
+      if (reports.length === 1)
+        return Response.json({
+          metadata,
+          rows: [{ dimensionValues: [{ value: "202612301437" }] }],
+        });
+      return Response.json({
+        metadata,
+        rowCount: 1,
+        rows: [
+          {
+            dimensionValues: [{ value: "/demo/" }, { value: "share" }],
+            metricValues: [
+              { value: reports.length === 2 ? "16" : "12" },
+              { value: "5" },
+            ],
+          },
+        ],
+      });
+    },
+  );
+  const response = await app.request(
+    "http://localhost/api/pages/games",
+    {
+      method: "POST",
+      headers: {
+        Origin: "http://localhost",
+        "Content-Type": "application/json",
+        "Cf-Access-Jwt-Assertion": "owner",
+      },
+      body: JSON.stringify({ minutes: "30" }),
+    },
+    { ANALYTICS },
+  );
+  assert.equal(response.status, 200);
+  const json: unknown = await response.json();
+  assert.equal(reports.length, 3);
+  assert.partialDeepStrictEqual(reports[0], {
+    orderBys: [{ dimension: { dimensionName: "dateHourMinute" }, desc: true }],
+  });
+  for (const [index, stop] of [end, end - hour / 2].entries()) {
+    const { dateRanges, filter } = minuteRange(stop - hour / 2, stop);
+    assert.partialDeepStrictEqual(reports[index + 1], {
+      dateRanges,
+      dimensionFilter: {
+        andGroup: {
+          expressions: [
+            {
+              filter: {
+                fieldName: "hostName",
+                stringFilter: { value: "demo.example.org" },
+              },
+            },
+            { filter },
+          ],
+        },
+      },
+      dimensions: [{ name: "pagePath" }, { name: "eventName" }],
+      metrics: [{ name: "eventCount" }, { name: "totalUsers" }],
+    });
+  }
+  assert.deepEqual(json, {
+    latest: Date.parse("2026-12-30T14:37:00+09:00"),
+    end,
+    rows: [
+      ["/demo/", "share", 16, 5, "recent"],
+      ["/demo/", "share", 12, 5, "previous"],
+    ],
+  });
+});
