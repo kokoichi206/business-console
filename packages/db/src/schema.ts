@@ -1,0 +1,89 @@
+import type { Point } from "@business-console/contracts/analytics";
+import type { SiteReport } from "@business-console/contracts/site-events";
+import {
+  sqliteTable,
+  text,
+  integer,
+  real,
+  primaryKey,
+  foreignKey,
+} from "drizzle-orm/sqlite-core";
+
+export const publications = sqliteTable(
+  "publications",
+  {
+    channel: text().notNull(),
+    id: text().notNull(),
+    target: text().notNull(),
+    published: text().notNull(),
+    url: text().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.channel, t.id] })],
+);
+
+export const observations = sqliteTable(
+  "observations",
+  {
+    channel: text().notNull(),
+    id: text().notNull(),
+    name: text().notNull(),
+    at: text().notNull(),
+    value: real().notNull(),
+    unit: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.channel, t.id, t.name, t.at, t.unit] }),
+    foreignKey({
+      columns: [t.channel, t.id],
+      foreignColumns: [publications.channel, publications.id],
+    }),
+  ],
+);
+
+export const days = sqliteTable(
+  "analytics_days",
+  {
+    scope: text().notNull(),
+    day: text().notNull(),
+    fetched: integer().notNull(),
+    payload: text({ mode: "json" }).$type<Point[]>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.day] })],
+);
+
+export const runs = sqliteTable("analytics_runs", {
+  scope: text().primaryKey(),
+  started: integer().notNull(),
+  finished: integer(),
+  error: text(),
+});
+
+export const launches = sqliteTable(
+  "game_launches",
+  {
+    scope: text().notNull(),
+    path: text().notNull(),
+    launched: integer().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.path] })],
+);
+
+export const sites = sqliteTable("site_reports", {
+  scope: text().primaryKey(),
+  attempted: integer().notNull(),
+  fetched: integer(),
+  payload: text({ mode: "json" }).$type<
+    NonNullable<SiteReport["snapshot"]>["rows"]
+  >(),
+});
+
+export const samples = sqliteTable(
+  "monitor_samples",
+  {
+    scope: text().notNull(),
+    kind: text({ enum: ["live", "bite", "booth"] }).notNull(),
+    observed: integer().notNull(),
+    payload: text(),
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.kind, t.observed] })],
+);
