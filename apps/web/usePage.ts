@@ -27,9 +27,17 @@ export function usePage() {
     navigate(new URL(event.currentTarget.href));
     window.scrollTo(0, 0);
   }
-  function filter(name: string, value: string) {
+  function filter(
+    name: string,
+    value: string,
+    related?: Record<string, string | null>,
+  ) {
     const next = currentPage();
     next.searchParams.set(name, value);
+    for (const [key, setting] of Object.entries(related ?? {})) {
+      if (setting === null) next.searchParams.delete(key);
+      else next.searchParams.set(key, setting);
+    }
     navigate(next);
   }
   return { path: page.pathname, query: page.searchParams, filter, follow };

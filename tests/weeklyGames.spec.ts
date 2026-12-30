@@ -85,8 +85,14 @@ test("直近の値で並べ替えても固定行は選択順に保ち解除し�
   await expect(page).toHaveURL(/sort=path&gamesEvent=invite_open/);
   await page.goBack();
   await expect(headers.nth(1)).toContainText("開始");
+  await expect(headers.nth(1)).toHaveAttribute("aria-sort", "ascending");
+  await expect(page).toHaveURL(
+    /sort=path&gamesEvent=level_start&gamesOrder=asc$/,
+  );
+  await page.goBack();
+  await expect(page).toHaveURL(/games\?sort=path$/);
   await expect(headers.nth(1)).toHaveAttribute("aria-sort", "descending");
-  await headers.nth(1).getByRole("button").press("Enter");
+  await page.goForward();
   await expect(headers.nth(1)).toHaveAttribute("aria-sort", "ascending");
   await headers.nth(1).getByRole("button").press("Enter");
   await expect(headers.nth(1)).toHaveAttribute("aria-sort", "descending");
@@ -140,9 +146,14 @@ for (const width of [1280, 320]) {
     expect(after.pinned).toBe(before.pinned);
     expect(after.second).toBe(before.second);
     expect(after.path).toBe(before.path);
-    await expect(
-      region.getByRole("button", { name: "/c の固定を解除" }),
-    ).toBeInViewport();
+    await region.getByRole("columnheader").last().getByRole("button").focus();
+    expect((await position()).top).toBe(after.top);
+    await page.keyboard.press("Tab");
+    const release = region.getByRole("button", { name: "/c の固定を解除" });
+    await expect(release).toBeFocused();
+    await expect(release).toBeInViewport();
+    expect((await position()).left).toBe(after.left);
+    expect((await position()).top).toBe(after.top);
     await page.getByRole("button", { name: "固定 2 行を折りたたむ" }).click();
     await expect(region.getByRole("rowheader")).toHaveCount(27);
     await page.getByRole("button", { name: "固定 2 行を表示" }).click();
@@ -169,4 +180,25 @@ test("対象期間にないイベントのリンクでは代わりに使う列�
 }) => {
   await page.goto("/games?gamesEvent=missing");
   await expect(page.getByText(/「missing」.*「開始」/)).toBeVisible();
+});
+
+test("固定行が表より高い場合も最後の未固定行を操作できる", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("/games");
+  const table = page.getByRole("table", { name: "パス別の週間比較" });
+  for (let i = 0; i < 10; i++)
+    await table
+      .getByRole("button", { name: /を固定$/ })
+      .first()
+      .press("Space");
+  const region = page.getByRole("region", { name: "週間比較のスクロール領域" });
+  await region.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  const last = table
+    .getByRole("rowheader")
+    .last()
+    .getByRole("button", { name: /を固定$/ });
+  await last.click({ timeout: 3000 });
+  await expect(
+    page.getByRole("button", { name: "固定 11 行を折りたたむ" }),
+  ).toBeVisible();
 });

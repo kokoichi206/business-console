@@ -47,7 +47,11 @@ function Values({ pair }: { pair: Periods | undefined }) {
 }
 type Controls = {
   query: URLSearchParams;
-  filter: (key: string, value: string) => void;
+  filter: (
+    key: string,
+    value: string,
+    related?: Record<string, string | null>,
+  ) => void;
 };
 function SiteBreakdown({
   report: { id, rows },
@@ -149,7 +153,12 @@ function Breakdown({
             <WeeklyGameTable
               rows={rows ?? []}
               requested={query.get("gamesEvent")}
-              select={(name) => filter("gamesEvent", name)}
+              ascending={query.get("gamesOrder") === "asc"}
+              select={(name, ascending) =>
+                filter("gamesEvent", name, {
+                  gamesOrder: ascending ? "asc" : null,
+                })
+              }
             />
           ) : (
             <SiteBreakdown {...{ report, query, filter }} />

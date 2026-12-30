@@ -49,6 +49,16 @@
   );
   overflow-anchor: none;
 }
+/* 固定部自身へのフォーカスでは、その固定部のための余白は不要。 */
+.weekly-scroll:has(thead :focus) {
+  scroll-padding-top: 0;
+}
+.weekly-scroll:has(tbody :focus) {
+  scroll-padding-left: 0;
+}
+.weekly-scroll:has(.weekly-pinned :focus) {
+  scroll-padding-top: var(--heading);
+}
 .weekly-games table {
   border-spacing: 0;
   width: 100%;

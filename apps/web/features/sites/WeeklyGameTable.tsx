@@ -88,14 +88,15 @@ function PathDetail({
 export function WeeklyGameTable({
   rows,
   requested,
+  ascending,
   select,
 }: {
   rows: PageRow[];
   requested: string | null;
-  select: (name: string) => void;
+  ascending: boolean;
+  select: (name: string, ascending: boolean) => void;
 }) {
   const [unit, setUnit] = useState("count");
-  const [ascendingEvent, setAscendingEvent] = useState<string>();
   const [hidden, setHidden] = useState<string[]>([]);
   const [pins, setPins] = useState<string[]>([]);
   const [collapsed, setCollapsed] = useState(false);
@@ -108,7 +109,7 @@ export function WeeklyGameTable({
   const current = columns.find((c) => c.name === preferred) ?? columns[0];
   useLayoutEffect(() => {
     scroll.current?.scrollTo(0, 0);
-  }, [current?.name, ascendingEvent, unit]);
+  }, [current?.name, ascending, unit]);
 
   useLayoutEffect(() => {
     const container = scroll.current;
@@ -138,7 +139,6 @@ export function WeeklyGameTable({
   }, [pins, pinPrefix]);
 
   if (!current) return <p>期間内の記録はありません。</p>;
-  const ascending = current.name === ascendingEvent;
   const groups = [...Map.groupBy(columns, (c) => c.group)];
   const visible = [
     current,
@@ -210,10 +210,7 @@ export function WeeklyGameTable({
         <select
           aria-label="先頭に表示するイベント"
           value={current.name}
-          onChange={(e) => {
-            setAscendingEvent(undefined);
-            select(e.target.value);
-          }}
+          onChange={(e) => select(e.target.value, false)}
         >
           {groups.map(([group, items]) => (
             <optgroup key={group} label={group}>
@@ -295,12 +292,7 @@ export function WeeklyGameTable({
                   <button
                     type="button"
                     aria-description="直近値で並べ替え"
-                    onClick={() => {
-                      setAscendingEvent(
-                        i === 0 && !ascending ? name : undefined,
-                      );
-                      select(name);
-                    }}
+                    onClick={() => select(name, i === 0 && !ascending)}
                   >
                     <small>{group}</small>
                     {label}{" "}

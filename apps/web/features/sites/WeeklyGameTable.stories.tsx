@@ -5,10 +5,20 @@ import preview from "../../.storybook/preview.tsx";
 import { WeeklyGameTable } from "./WeeklyGameTable.tsx";
 
 function Example(args: ComponentProps<typeof WeeklyGameTable>) {
-  const [requested, select] = useState(args.requested);
+  const [sort, setSort] = useState({
+    requested: args.requested,
+    ascending: args.ascending,
+  });
   return (
     <div className="insights">
-      <WeeklyGameTable {...args} requested={requested} select={select} />
+      <WeeklyGameTable
+        {...args}
+        {...sort}
+        select={(requested, ascending) => {
+          setSort({ requested, ascending });
+          args.select(requested, ascending);
+        }}
+      />
     </div>
   );
 }
@@ -34,7 +44,7 @@ const rows: PageRow[] = [
 const meta = preview.meta({
   title: "Games/WeeklyGameTable",
   component: WeeklyGameTable,
-  args: { rows, requested: "invite_open", select: fn() },
+  args: { rows, requested: "invite_open", ascending: false, select: fn() },
   render: (args) => <Example {...args} />,
 });
 export const Invite = meta.story({
