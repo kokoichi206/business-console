@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+terraform fmt -check -recursive
+
+# 本番の backend 初期化情報とローカルの tfvars をテストに持ち込まない。
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cp .terraform.lock.hcl ./*.tf "$work/"
+mkdir "$work/tests"
+cp tests/*.tftest.hcl "$work/tests/"
+terraform -chdir="$work" init -backend=false -input=false -lockfile=readonly
+terraform -chdir="$work" validate
+terraform -chdir="$work" test
