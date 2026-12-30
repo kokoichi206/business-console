@@ -219,7 +219,7 @@ test("同期の送信前に切断した場合は古い実績を読み直して�
   });
   await page.route("**/api/analytics/sync", (route) => route.abort());
   await page.goto("/games");
-  const sync = page.getByRole("button", { name: "最新の実績を取得" });
+  const sync = page.getByRole("button", { name: "ゲームの実績を更新" });
   await sync.click();
   await expect.poll(() => reads, { timeout: 10000 }).toBeGreaterThan(1);
   await expect(page.getByRole("alert")).toContainText("更新に失敗しました");
@@ -246,7 +246,7 @@ test("手動更新を拒否された後に別の同期が完了しても警告�
     route.fulfill({ status: 403 }),
   );
   await page.goto("/games");
-  const sync = page.getByRole("button", { name: "最新の実績を取得" });
+  const sync = page.getByRole("button", { name: "ゲームの実績を更新" });
   await sync.click();
   await expect.poll(() => reads, { timeout: 10000 }).toBeGreaterThan(2);
   await expect(sync).toBeEnabled();
@@ -277,7 +277,7 @@ test("表示中に接続設定が解除されたら更新失敗と未接続を�
     return route.fulfill({ status: 503 });
   });
   await page.goto("/games");
-  await page.getByRole("button", { name: "最新の実績を取得" }).click();
+  await page.getByRole("button", { name: "ゲームの実績を更新" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "更新に失敗しました。Google アナリティクスは未接続です。",
   );
