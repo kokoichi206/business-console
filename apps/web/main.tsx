@@ -1,3 +1,4 @@
+import { PageComparison } from "./features/sites/PageComparison.tsx";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import {
@@ -88,6 +89,13 @@ function Dashboard() {
               確認を終了
             </button>
           </div>
+        )}
+        {!preview && (path === "/sites" || path === "/games") && (
+          <PageComparison
+            games={path === "/games"}
+            query={query}
+            filter={filter}
+          />
         )}
         <Analytics
           visible={!preview && (path === "/" || path === "/games")}

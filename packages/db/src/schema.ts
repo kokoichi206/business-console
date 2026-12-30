@@ -1,6 +1,9 @@
 import type { Report } from "@business-console/contracts/google";
 import type { Point } from "@business-console/contracts/analytics";
-import type { SiteReport } from "@business-console/contracts/site-events";
+import type {
+  SiteReport,
+  PageRow,
+} from "@business-console/contracts/site-events";
 import {
   sqliteTable,
   text,
@@ -74,7 +77,7 @@ export const sites = sqliteTable("site_reports", {
   attempted: integer().notNull(),
   fetched: integer(),
   payload: text({ mode: "json" }).$type<
-    NonNullable<SiteReport["snapshot"]>["rows"]
+    NonNullable<SiteReport["snapshot"]>["rows"] | PageRow[]
   >(),
 });
 

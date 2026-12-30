@@ -1,3 +1,4 @@
+import { loadPages, syncPages } from "./pages.ts";
 import {
   saveLaunch,
   importPublications,
@@ -58,6 +59,9 @@ export function createApp(
   app.get("/api/sites", async (c) =>
     c.json(c.env.ANALYTICS ? await loadSites(c.env) : []),
   );
+  app.get("/api/pages", async (c) =>
+    c.json(c.env.ANALYTICS ? await loadPages(c.env) : []),
+  );
   const writes = createMiddleware<{ Bindings: Bindings }>(async (c, next) => {
     if (
       c.req.header("Origin") !== new URL(c.req.url).origin ||
@@ -66,12 +70,19 @@ export function createApp(
       return c.body(null, 403);
     await next();
   });
-  for (const path of ["/api/analytics/*", "/api/sites/*"])
+  for (const path of ["/api/analytics/*", "/api/sites/*", "/api/pages/*"])
     app.use(path, bodyLimit({ maxSize: 1024 }), writes);
   app.use("/api/google/*", bodyLimit({ maxSize: 1024 }), async (c, next) =>
     c.req.method === "POST" ? writes(c, next) : next(),
   );
   app.route("/api/google", google);
+  app.post("/api/pages/sync", async (c) => {
+    if (!c.env.ANALYTICS) return c.body(null, 503);
+    const task = syncPages(c.env);
+    c.executionCtx.waitUntil(task);
+    await task;
+    return c.body(null, 204);
+  });
   app.post("/api/sites/sync", async (c) => {
     if (!c.env.ANALYTICS || !connection(c.env).sites) return c.body(null, 503);
     const task = syncSites(c.env);

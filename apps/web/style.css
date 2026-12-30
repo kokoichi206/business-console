@@ -769,3 +769,70 @@ footer {
   top: 0;
   background: var(--selected);
 }
+.insights .line,
+.insights label,
+.insights .choice {
+  flex-wrap: wrap;
+}
+.insights select {
+  max-width: 100%;
+  min-width: 0;
+  background: var(--bg);
+}
+.insights label {
+  justify-content: flex-start;
+  gap: 16px;
+  padding: 8px 0;
+  border: 0;
+}
+.path-list {
+  max-height: 28rem;
+  overflow: auto;
+  font-size: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.path-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(5.4rem, 16%));
+  align-items: center;
+  padding: 10px 14px;
+  gap: 6px;
+  text-align: right;
+  border-bottom: 1px solid var(--line);
+}
+.path-row span:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.path-row small {
+  font-size: 12px;
+}
+.path-list > .path-row:first-child {
+  position: sticky;
+  top: 0;
+  background: var(--selected);
+  color: var(--hint);
+  font-weight: 600;
+}
+.path-list summary {
+  cursor: pointer;
+  list-style: none;
+}
+.path-list summary span:first-child {
+  color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.path-list details[open] {
+  background: var(--selected);
+}
+.path-list details div {
+  padding-left: 26px;
+}
+@media (max-width: 520px) {
+  .path-row {
+    padding: 10px 7px;
+    grid-template-columns: minmax(0, 1fr) repeat(2, 4.6rem);
+  }
+}

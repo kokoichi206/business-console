@@ -18,3 +18,23 @@ export const siteReport = z.object({
 });
 export type SiteReport = z.infer<typeof siteReport>;
 export const siteReports = z.array(siteReport);
+
+export const pageIds = ["games", ...siteIds, "items"] as const;
+export type PageId = (typeof pageIds)[number];
+export const pageRow = z.tuple([
+  z.string().min(1),
+  z.string().min(1),
+  z.int().nonnegative(),
+  z.int().nonnegative(),
+  z.enum(["recent", "previous"]),
+]);
+export type PageRow = z.infer<typeof pageRow>;
+export const pageReports = z.array(
+  z.object({
+    id: z.enum(pageIds),
+    attempted: z.int().nullable(),
+    fetched: z.int().nullable(),
+    rows: pageRow.array().nullable(),
+  }),
+);
+export type PageReport = z.infer<typeof pageReports>[number];
