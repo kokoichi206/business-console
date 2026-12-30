@@ -136,9 +136,14 @@ for (const width of [1280, 320]) {
       .selectOption("custom_event");
     await expect(first).toContainText("custom_event");
     await expect(region).toContainText("前週 9");
-    expect(
-      await page.evaluate(() => document.documentElement.scrollWidth),
-    ).toBe(width);
+    const documentWidth = await page.evaluate(() => {
+      const root = document.documentElement;
+      return {
+        content: root.scrollWidth,
+        available: root.getBoundingClientRect().width,
+      };
+    });
+    expect(documentWidth.content).toBeLessThanOrEqual(documentWidth.available);
   });
 }
 test("対象期間にないイベントのリンクでは代わりに使う列を明示する", async ({
