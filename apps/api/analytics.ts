@@ -7,7 +7,7 @@ import {
   gamePath,
   point,
   type Point,
-} from "../../shared/analytics.ts";
+} from "@business-console/contracts/analytics";
 const property = z.object({
   property: z.string().regex(/^\d+$/),
   host: z.hostname(),

@@ -1,7 +1,12 @@
 import { createRoot } from "react-dom/client";
 import { useState, useEffect } from "react";
 import { z } from "zod";
-import { key, records, batch, type Publication } from "../../shared/model.ts";
+import {
+  key,
+  records,
+  batch,
+  type Publication,
+} from "@business-console/contracts/publications";
 import { readCsv, ranges, type Games } from "./csv.ts";
 import "./style.css";
 import { SiteEvents } from "./SiteEvents.tsx";

@@ -1,6 +1,7 @@
+import { compare } from "../apps/web/features/games/compare.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compare, hour, type Snapshot } from "../shared/analytics.ts";
+import { hour, type Snapshot } from "@business-console/contracts/analytics";
 import { decode } from "../apps/api/analytics.ts";
 const day = "2026-11-02";
 const value = (value: string) => ({ value });

@@ -1,10 +1,10 @@
+import { compare } from "./features/games/compare.ts";
 import { useEffect, useState } from "react";
 import {
-  compare,
   jst,
   snapshot,
   type Snapshot,
-} from "../../shared/analytics.ts";
+} from "@business-console/contracts/analytics";
 import { GameComparison } from "./GameComparison.tsx";
 export function Analytics({
   visible,

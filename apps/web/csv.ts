@@ -1,5 +1,9 @@
 import Papa from "papaparse";
-import { publication, key, type Publication } from "../../shared/model.ts";
+import {
+  publication,
+  key,
+  type Publication,
+} from "@business-console/contracts/publications";
 export function rows(csv: string) {
   const result = Papa.parse<Record<string, string>>(csv, {
     header: true,
