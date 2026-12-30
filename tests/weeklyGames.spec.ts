@@ -1,3 +1,4 @@
+import { gameIntervalRequest } from "@business-console/contracts/site-events";
 import { expect, test } from "@playwright/test";
 
 const fetched = Date.parse("2026-12-30T12:00:00+09:00");
@@ -26,6 +27,19 @@ const rows = [
 ];
 
 test.beforeEach(async ({ page }) => {
+  await page.route("**/api/pages/games", (route) => {
+    const input = gameIntervalRequest.parse(route.request().postDataJSON());
+    return route.fulfill({
+      json: {
+        latest: fetched + 8 * 60000,
+        end: input.end ?? fetched,
+        rows:
+          input.minutes === "60"
+            ? rows.filter(([path]) => path !== "/b")
+            : rows,
+      },
+    });
+  });
   await page.route("**/api/pages", (route) =>
     route.fulfill({
       json: [{ id: "games", rows, fetched, attempted: fetched }],
@@ -37,7 +51,7 @@ test("直近の値で並べ替えても固定行は選択順に保ち解除し�
   page,
 }) => {
   await page.goto("/games?sort=path");
-  const table = page.getByRole("table", { name: "パス別の週間比較" });
+  const table = page.getByRole("table", { name: "パス別の 30 分比較" });
   const headers = table.getByRole("columnheader");
   const paths = table.getByRole("rowheader").locator("span");
   await expect(headers.nth(1)).toContainText("開始");
@@ -45,12 +59,13 @@ test("直近の値で並べ替えても固定行は選択順に保ち解除し�
   await expect(headers.nth(3)).toContainText("ページ表示");
   await expect(headers.nth(4)).toContainText("共有");
   await expect(paths.first()).toHaveText("/a");
-  await expect(table).toContainText("前週 12（-2）");
+  await expect(table).toContainText("前区間 12（-2）");
   const zeroRow = table.getByRole("row").filter({ hasText: "/b" });
-  await expect(zeroRow.getByRole("cell").first()).toHaveText("0前週 —");
+  await expect(zeroRow.getByRole("cell").first()).toHaveText("0前区間 —");
   await expect(
     table.getByRole("button", { name: "/d 順位なし" }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "表示列" }).click();
   const basic = page.getByRole("button", { name: "基本（先頭列以外）" });
   await basic.press("Space");
   await expect(headers.nth(1)).toContainText("開始");
@@ -102,7 +117,7 @@ test("開始のリンクから列見出しで並べ替えた後も固定順と�
   page,
 }) => {
   await page.goto("/games?gamesEvent=level_start");
-  const table = page.getByRole("table", { name: "パス別の週間比較" });
+  const table = page.getByRole("table", { name: "パス別の 30 分比較" });
   const paths = table.getByRole("rowheader").locator("span");
   await table.getByRole("button", { name: "/b を固定" }).click();
   await table.getByRole("button", { name: "/c を固定" }).click();
@@ -127,7 +142,7 @@ for (const width of [1280, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto("/games?gamesEvent=invite_open");
     const region = page.getByRole("region", {
-      name: "週間比較のスクロール領域",
+      name: "30 分比較のスクロール領域",
     });
     const first = region.getByRole("columnheader").nth(1);
     await expect(first).toHaveAttribute("aria-sort", "descending");
@@ -180,12 +195,13 @@ for (const width of [1280, 320]) {
     await expect(region.getByRole("rowheader")).toHaveCount(27);
     await page.getByRole("button", { name: "固定 2 行を表示" }).click();
     await expect(region.getByRole("rowheader")).toHaveCount(29);
+    await page.getByRole("button", { name: "表示列" }).click();
     await page.getByRole("button", { name: "その他", exact: true }).click();
     await expect(region.getByText("custom_event")).toHaveCount(0);
     await page.getByRole("button", { name: "その他", exact: true }).click();
     await region.getByRole("button", { name: /custom_event/ }).click();
     await expect(first).toContainText("custom_event");
-    await expect(region).toContainText("前週 9");
+    await expect(region).toContainText("前区間 9");
     const documentWidth = await page.evaluate(() => {
       const root = document.documentElement;
       return {
@@ -206,14 +222,14 @@ test("対象期間にないイベントのリンクでは代わりに使う列�
 test("固定行が表より高い場合も最後の未固定行を操作できる", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 680 });
   await page.goto("/games");
-  const table = page.getByRole("table", { name: "パス別の週間比較" });
+  const table = page.getByRole("table", { name: "パス別の 30 分比較" });
   for (let i = 0; i < 10; i++)
     await table
       .getByRole("button", { name: /を固定$/ })
       .first()
       .press("Space");
   const region = page.getByRole("region", {
-    name: "週間比較のスクロール領域",
+    name: "30 分比較のスクロール領域",
   });
   await region.evaluate((el) => (el.scrollTop = el.scrollHeight));
   const last = table
@@ -224,6 +240,61 @@ test("固定行が表より高い場合も最後の未固定行を操作でき�
   await expect(
     page.getByRole("button", { name: "固定 11 行を折りたたむ" }),
   ).toBeVisible();
+});
+
+test("30 分区切りで前後に移動して期間を替えても固定した行が残る", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto("/games?gamesEvent=level_start");
+  await expect(
+    page.getByText("12/30 11:30〜12:00", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText("前区間 12/30 11:00〜11:30")).toBeVisible();
+  await expect(page.getByRole("button", { name: "次へ" })).toBeDisabled();
+  await page.getByRole("button", { name: "/b を固定" }).click();
+  await page.getByRole("button", { name: "/c を固定" }).click();
+  await page.getByRole("button", { name: "前へ" }).click();
+  await expect(
+    page.getByText("12/30 11:00〜11:30", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(
+    page.getByText("12/30 11:30〜12:00", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "1 時間", exact: true }).click();
+  await expect(
+    page.getByText("12/30 11:00〜12:00", { exact: true }),
+  ).toBeVisible();
+  const hourly = page.getByRole("table", { name: "パス別の 1 時間比較" });
+  await expect(hourly.getByRole("rowheader").first()).toContainText("/b");
+  await expect(hourly.getByRole("cell").first()).toHaveText("—前区間 —");
+  await page.getByRole("button", { name: "週間", exact: true }).click();
+  const week = page.getByRole("table", { name: "パス別の週間比較" });
+  await expect(week.getByRole("rowheader").nth(1)).toContainText("/c");
+  await expect(week).toContainText("前週 12");
+  await page.goBack();
+  await expect(hourly.getByRole("rowheader").first()).toContainText("/b");
+});
+
+test("時間比較の取得に失敗しても前回の期間と値を保つ", async ({ page }) => {
+  await page.goto("/games");
+  await expect(
+    page.getByText("12/30 11:30〜12:00", { exact: true }),
+  ).toBeVisible();
+  await page.route("**/api/pages/games", (route) =>
+    route.fulfill({ status: 502 }),
+  );
+  await page.getByRole("button", { name: "前へ" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "時間比較" }),
+  ).toContainText("前回の取得結果");
+  await expect(
+    page.getByText("12/30 11:30〜12:00", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("table", { name: "パス別の 30 分比較" }),
+  ).toContainText("前区間 12");
 });
 
 test("時間比較は本人の同一オリジンからの要求に限る", async ({ request }) => {

@@ -14,7 +14,7 @@
   gap: 5px;
 }
 .weekly-groups button,
-.weekly-order button {
+.weekly-controls > button {
   padding: 4px 9px;
   min-height: 36px;
   font-size: 13px;
@@ -23,14 +23,17 @@
   margin-right: 4px;
 }
 .weekly-groups [aria-pressed="true"],
-.weekly-order button {
+.weekly-controls .toggle-pins,
+.weekly-controls > button[aria-expanded="true"] {
   background: var(--selected);
   color: var(--action);
 }
-.weekly-order {
-  min-height: 48px;
-  color: var(--hint);
-  padding-block: 6px;
+.weekly-controls,
+.weekly-groups {
+  margin-bottom: 10px;
+}
+.weekly-controls .toggle-pins {
+  margin-left: auto;
 }
 .weekly-scroll {
   --path-width: 12rem;
@@ -138,6 +141,9 @@
   );
   z-index: 2;
 }
+.weekly-pinned tr > * {
+  background: color-mix(in srgb, var(--action) 5%, var(--bg));
+}
 .weekly-pinned tr:last-child > * {
   border-bottom-color: var(--action);
 }
@@ -215,8 +221,35 @@
     padding-inline: 6px;
     min-width: 7rem;
   }
-  .weekly-order.line {
-    font-size: 12px;
-    gap: 4px;
+  .weekly-controls .toggle-pins {
+    margin-left: 0;
   }
+}
+.interval-nav {
+  margin-top: 12px;
+  gap: 8px;
+}
+.interval-nav strong {
+  font-size: 1.15rem;
+}
+.interval-nav small {
+  display: block;
+  color: var(--hint);
+}
+.interval-actions {
+  display: flex;
+  gap: 6px;
+}
+.interval-actions button {
+  padding-inline: 12px;
+  min-height: 40px;
+}
+.interval-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.insights .interval-latest {
+  margin: 6px 0 14px;
+  font-size: 13px;
+  color: var(--hint);
 }

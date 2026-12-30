@@ -2,16 +2,16 @@ import { useState, type ComponentProps } from "react";
 import { fn } from "storybook/test";
 import type { PageRow } from "@business-console/contracts/site-events";
 import preview from "../../.storybook/preview.tsx";
-import { WeeklyGameTable } from "./WeeklyGameTable.tsx";
+import { GameEventTable } from "./GameEventTable.tsx";
 
-function Example(args: ComponentProps<typeof WeeklyGameTable>) {
+function Example(args: ComponentProps<typeof GameEventTable>) {
   const [sort, setSort] = useState({
     requested: args.requested,
     ascending: args.ascending,
   });
   return (
     <div className="insights">
-      <WeeklyGameTable
+      <GameEventTable
         {...args}
         {...sort}
         select={(requested, ascending) => {
@@ -43,10 +43,20 @@ const rows: PageRow[] = [
 ];
 const meta = preview.meta({
   title: "Games/WeeklyGameTable",
-  component: WeeklyGameTable,
-  args: { rows, requested: "invite_open", ascending: false, select: fn() },
+  component: GameEventTable,
+  args: {
+    interval: "week",
+    rows,
+    requested: "invite_open",
+    ascending: false,
+    select: fn(),
+  },
   render: (args) => <Example {...args} />,
 });
 export const Invite = meta.story({
   name: "招待の開封とほかのイベントの週間比較",
+});
+export const HalfHour = meta.story({
+  name: "30 分ごとの比較",
+  args: { interval: "30", requested: "level_start" },
 });

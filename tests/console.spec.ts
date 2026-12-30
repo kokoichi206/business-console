@@ -188,7 +188,7 @@ test("比較の時間範囲と流入経路を切り替える", async ({ page }) 
       ],
     }),
   );
-  await page.goto("/games?window=3");
+  await page.goto("/games?window=3&gamesInterval=week");
   const table = page.getByRole("table", { name: "ゲーム別の開始回数" });
   const row = table.locator(".game-entry").filter({ hasText: game });
   const header = table.getByRole("columnheader", { name: "開始回数" });
@@ -601,7 +601,7 @@ test("ゲームとサイトで週間の人数と回数を表示し商品別の�
     }),
   );
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto("/games");
+  await page.goto("/games?gamesInterval=week");
   const weekly = page.getByRole("table", { name: "パス別の週間比較" });
   await expect(weekly).toContainText("前週 10（+6）");
   await page.getByRole("button", { name: "人数", exact: true }).click();
