@@ -51,6 +51,7 @@ function Dashboard() {
       <header>
         <div className="line">
           <a className="brand" href="/" onClick={follow}>
+            <img src="/icon.svg" alt="" width="28" height="28" />
             事業ダッシュボード
           </a>
           <Appearance />
