@@ -1,0 +1,52 @@
+import { useState, type ComponentProps } from "react";
+import { fn } from "storybook/test";
+import type { PageRow } from "@business-console/contracts/site-events";
+import preview from "../../.storybook/preview.tsx";
+import { WeeklyGameTable } from "./WeeklyGameTable.tsx";
+
+function Example(args: ComponentProps<typeof WeeklyGameTable>) {
+  const [sort, setSort] = useState({
+    requested: args.requested,
+    ascending: args.ascending,
+  });
+  return (
+    <div className="insights">
+      <WeeklyGameTable
+        {...args}
+        {...sort}
+        select={(requested, ascending) => {
+          setSort({ requested, ascending });
+          args.select(requested, ascending);
+        }}
+      />
+    </div>
+  );
+}
+
+const rows: PageRow[] = [
+  ["/sample", "invite_open", 48, 30, "recent"],
+  ["/sample", "invite_open", 31, 23, "previous"],
+  ["/sample", "invite_complete", 21, 19, "recent"],
+  ["/archive", "custom_event", 6, 3, "previous"],
+  ...Array.from({ length: 27 }, (_, i): PageRow[] => {
+    const path = i === 0 ? "/sample" : "/example-" + i;
+    return [
+      [path, "level_start", i * 70, i * 10, "recent"],
+      [path, "level_start", 1200, i * 6, "previous"],
+      [path, "level_end", i * 45, i * 7, "recent"],
+      [path, "page_view", i * 90, i * 14, "recent"],
+      [path, "share", i * 2, i, "recent"],
+      [path, "scroll", i * 3, i, "recent"],
+      [path, "first_visit", i, i, "recent"],
+    ];
+  }).flat(),
+];
+const meta = preview.meta({
+  title: "Games/WeeklyGameTable",
+  component: WeeklyGameTable,
+  args: { rows, requested: "invite_open", ascending: false, select: fn() },
+  render: (args) => <Example {...args} />,
+});
+export const Invite = meta.story({
+  name: "招待の開封とほかのイベントの週間比較",
+});

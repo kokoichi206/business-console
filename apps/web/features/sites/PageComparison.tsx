@@ -3,8 +3,9 @@ import { day, dateKey, jst } from "@business-console/contracts/analytics";
 import {
   pageReports,
   type PageReport,
-  type PageRow,
 } from "@business-console/contracts/site-events";
+import { WeeklyGameTable } from "./WeeklyGameTable.tsx";
+import { compareRows, type Periods } from "./compareRows.ts";
 import { Choice } from "../../components/Choice.tsx";
 import { RefreshButton } from "../../components/RefreshButton.tsx";
 import { formatCount } from "../../formatCount.ts";
@@ -26,19 +27,6 @@ const actions = new Map([
   ["select_item", "商品選択"],
 ]);
 const label = (name: string) => actions.get(name) ?? name;
-type Periods = { recent?: PageRow; previous?: PageRow };
-function compareRows(rows: PageRow[]) {
-  const byPath = new Map<string, Map<string, Periods>>();
-  for (const row of rows) {
-    const [path, event, , , period] = row;
-    const events = byPath.get(path) ?? new Map<string, Periods>();
-    const pair = events.get(event) ?? {};
-    pair[period] = row;
-    events.set(event, pair);
-    byPath.set(path, events);
-  }
-  return byPath;
-}
 function Values({ pair }: { pair: Periods | undefined }) {
   return (
     <>
@@ -59,19 +47,21 @@ function Values({ pair }: { pair: Periods | undefined }) {
 }
 type Controls = {
   query: URLSearchParams;
-  filter: (key: string, value: string) => void;
+  filter: (
+    key: string,
+    value: string,
+    related?: Record<string, string | null>,
+  ) => void;
 };
-function Breakdown({
-  report,
+function SiteBreakdown({
+  report: { id, rows },
   query,
   filter,
 }: Controls & { report: PageReport }) {
-  const { id, rows, fetched, attempted } = report;
   const items = id === "items";
   const names = [...new Set(rows?.map((r) => r[1]))].sort();
   const key = id + "Event";
-  const preferred =
-    query.get(key) ?? (id === "games" ? "level_start" : "page_view");
+  const preferred = query.get(key) ?? "page_view";
   const event = names.includes(preferred) ? preferred : names[0];
   const groups = compareRows(rows ?? []);
   const list = event
@@ -80,6 +70,68 @@ function Breakdown({
           (b.get(event)?.recent?.[2] ?? -1) - (a.get(event)?.recent?.[2] ?? -1),
       )
     : [];
+  return (
+    <>
+      {!items && event && (
+        <label>
+          比較するイベント
+          <select value={event} onChange={(e) => filter(key, e.target.value)}>
+            {names.map((n) => (
+              <option key={n} value={n}>
+                {label(n)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p>
+        {items
+          ? "商品一覧での表示点数と選択点数を商品名ごとに集計します。"
+          : "人数はそのイベントを起こした期間内のユーザー数です。行を開くと同じページのほかの行動を確認できます。"}
+        「—」は該当する集計行がありません。
+      </p>
+      {event ? (
+        <div className="path-list">
+          <div className="path-row">
+            <span>{items ? "商品名" : "ページ"}</span>
+            <span>{items ? "一覧表示" : "回数"}</span>
+            <span>{items ? "選択" : "人数"}</span>
+          </div>
+          {list.map(([path, events]) =>
+            items ? (
+              <div className="path-row" key={path}>
+                <span>{path}</span>
+                <Values pair={events.get(event)} />
+              </div>
+            ) : (
+              <details key={path}>
+                <summary className="path-row">
+                  <span>{path}</span>
+                  <Values pair={events.get(event)} />
+                </summary>
+                {[...events].sort().map(([name, pair]) => (
+                  <div className="path-row" key={name}>
+                    <span>{label(name)}</span>
+                    <Values pair={pair} />
+                  </div>
+                ))}
+              </details>
+            ),
+          )}
+        </div>
+      ) : (
+        <p>期間内の記録はありません。</p>
+      )}
+    </>
+  );
+}
+
+function Breakdown({
+  report,
+  query,
+  filter,
+}: Controls & { report: PageReport }) {
+  const { id, rows, fetched, attempted } = report;
   return (
     <>
       {attempted !== fetched && (
@@ -97,58 +149,19 @@ function Breakdown({
             <br />
             {jst(fetched).replace("T", " ")} 取得（日本時間）
           </p>
-          {!items && event && (
-            <label>
-              比較するイベント
-              <select
-                value={event}
-                onChange={(e) => filter(key, e.target.value)}
-              >
-                {names.map((n) => (
-                  <option key={n} value={n}>
-                    {label(n)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <p>
-            {items
-              ? "商品一覧での表示点数と選択点数を商品名ごとに集計します。"
-              : "人数はそのイベントを起こした期間内のユーザー数です。行を開くと同じページのほかの行動を確認できます。"}
-            「—」は該当する集計行がありません。
-          </p>
-          {event ? (
-            <div className="path-list">
-              <div className="path-row">
-                <span>{items ? "商品名" : "ページ"}</span>
-                <span>{items ? "一覧表示" : "回数"}</span>
-                <span>{items ? "選択" : "人数"}</span>
-              </div>
-              {list.map(([path, events]) =>
-                items ? (
-                  <div className="path-row" key={path}>
-                    <span>{path}</span>
-                    <Values pair={events.get(event)} />
-                  </div>
-                ) : (
-                  <details key={path}>
-                    <summary className="path-row">
-                      <span>{path}</span>
-                      <Values pair={events.get(event)} />
-                    </summary>
-                    {[...events].sort().map(([name, pair]) => (
-                      <div className="path-row" key={name}>
-                        <span>{label(name)}</span>
-                        <Values pair={pair} />
-                      </div>
-                    ))}
-                  </details>
-                ),
-              )}
-            </div>
+          {id === "games" ? (
+            <WeeklyGameTable
+              rows={rows ?? []}
+              requested={query.get("gamesEvent")}
+              ascending={query.get("gamesOrder") === "asc"}
+              select={(name, ascending) =>
+                filter("gamesEvent", name, {
+                  gamesOrder: ascending ? "asc" : null,
+                })
+              }
+            />
           ) : (
-            <p>期間内の記録はありません。</p>
+            <SiteBreakdown {...{ report, query, filter }} />
           )}
         </>
       )}

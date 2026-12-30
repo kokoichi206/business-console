@@ -1,0 +1,204 @@
+import { expect, test } from "@playwright/test";
+
+const fetched = Date.parse("2026-12-30T12:00:00+09:00");
+const rows = [
+  ["/a", "level_start", 10, 3, "recent"],
+  ["/a", "level_start", 12, 3, "previous"],
+  ["/b", "level_start", 0, 0, "recent"],
+  ["/c", "level_start", 10, 5, "recent"],
+  ["/c", "invite_open", 8, 4, "recent"],
+  ["/d", "custom_event", 9, 7, "previous"],
+  ...Array.from({ length: 25 }, (_, i) => [
+    "/demo-" + i,
+    "page_view",
+    i,
+    i,
+    "recent",
+  ]),
+  ...[
+    "share",
+    "level_end",
+    "invite_complete",
+    "scroll",
+    "click",
+    "session_start",
+  ].map((name) => ["/a", name, 3, 2, "recent"]),
+];
+
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/pages", (route) =>
+    route.fulfill({
+      json: [{ id: "games", rows, fetched, attempted: fetched }],
+    }),
+  );
+});
+
+test("直近の値で並べ替えても固定行は選択順に保ち解除した行だけ順位に戻す", async ({
+  page,
+}) => {
+  await page.goto("/games?sort=path");
+  const table = page.getByRole("table", { name: "パス別の週間比較" });
+  const headers = table.getByRole("columnheader");
+  const paths = table.getByRole("rowheader").locator("span");
+  await expect(headers.nth(1)).toContainText("開始");
+  await expect(headers.nth(2)).toContainText("終了");
+  await expect(headers.nth(3)).toContainText("ページ表示");
+  await expect(headers.nth(4)).toContainText("共有");
+  await expect(paths.first()).toHaveText("/a");
+  await expect(table).toContainText("前週 12（-2）");
+  const zeroRow = table.getByRole("row").filter({ hasText: "/b" });
+  await expect(zeroRow.getByRole("cell").first()).toHaveText("0前週 —");
+  await expect(
+    table.getByRole("button", { name: "/d 順位なし" }),
+  ).toBeVisible();
+  const basic = page.getByRole("button", { name: "基本（先頭列以外）" });
+  await basic.press("Space");
+  await expect(headers.nth(1)).toContainText("開始");
+  await expect(table.getByRole("columnheader", { name: /終了/ })).toHaveCount(
+    0,
+  );
+  await basic.press("Space");
+  await expect(headers.nth(2)).toContainText("終了");
+  const button = (name: string) =>
+    table.getByRole("button", { name, exact: true });
+  await button("/b を固定").press("Enter");
+  await expect(button("/b の固定を解除")).toBeFocused();
+  await button("/a を固定").press("Space");
+  await expect(paths.nth(0)).toHaveText("/b");
+  await expect(paths.nth(1)).toHaveText("/a");
+  await page.getByRole("button", { name: "人数", exact: true }).press("Enter");
+  await expect(table.getByRole("button", { name: "/a 2 位" })).toBeVisible();
+  await expect(table.getByRole("button", { name: "/b 3 位" })).toBeVisible();
+  await button("/b の固定を解除").press("Enter");
+  await expect(paths.nth(0)).toHaveText("/a");
+  await expect(paths.nth(1)).toHaveText("/c");
+  await expect(paths.nth(2)).toHaveText("/b");
+  await headers.nth(1).getByRole("button").press("Enter");
+  await expect(headers.nth(1)).toHaveAttribute("aria-sort", "ascending");
+  await expect(paths.nth(1)).toHaveText("/b");
+  await expect(paths.nth(2)).toHaveText("/c");
+  await expect(paths.nth(3)).toHaveText("/d");
+  await table.getByRole("button", { name: /招待の開封/ }).press("Enter");
+  await expect(headers.nth(1)).toContainText("招待の開封");
+  await expect(headers.nth(1)).toHaveAttribute("aria-sort", "descending");
+  await expect(headers.nth(1).getByRole("button")).toBeFocused();
+  await expect(page).toHaveURL(/sort=path&gamesEvent=invite_open/);
+  await page.goBack();
+  await expect(headers.nth(1)).toContainText("開始");
+  await expect(headers.nth(1)).toHaveAttribute("aria-sort", "ascending");
+  await expect(page).toHaveURL(
+    /sort=path&gamesEvent=level_start&gamesOrder=asc$/,
+  );
+  await page.goBack();
+  await expect(page).toHaveURL(/games\?sort=path$/);
+  await expect(headers.nth(1)).toHaveAttribute("aria-sort", "descending");
+  await page.goForward();
+  await expect(headers.nth(1)).toHaveAttribute("aria-sort", "ascending");
+  await headers.nth(1).getByRole("button").press("Enter");
+  await expect(headers.nth(1)).toHaveAttribute("aria-sort", "descending");
+});
+
+for (const width of [1280, 320]) {
+  test(`幅 ${width} px でリンクから開き縦横にスクロールしても見出しと固定行とパスが残る`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/games?gamesEvent=invite_open");
+    const region = page.getByRole("region", {
+      name: "週間比較のスクロール領域",
+    });
+    const first = region.getByRole("columnheader").nth(1);
+    await expect(first).toHaveAttribute("aria-sort", "descending");
+    await expect(first).toContainText("招待の開封");
+    await expect(region.getByRole("rowheader").first()).toContainText("/c");
+    await region.focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const start = region.getByRole("columnheader").nth(2).getByRole("button");
+    await expect(start).toBeFocused();
+    await expect(start).toBeInViewport({ ratio: 0.98 });
+    await region.getByRole("button", { name: "/c を固定" }).click();
+    await region.getByRole("button", { name: "/a を固定" }).click();
+    await region.evaluate((el) => el.scrollTo(0, 0));
+    const position = () =>
+      region.evaluate((el) => {
+        const origin = el.getBoundingClientRect();
+        const box = (selector: string) =>
+          el.querySelector(selector)?.getBoundingClientRect();
+        return {
+          heading: box("thead")?.top,
+          pinned: box("tbody tr")?.top,
+          second: box("tbody tr:nth-child(2)")?.top,
+          path: box("tbody:last-child th")?.left,
+          firstVisible:
+            (box("thead th:nth-child(2)")?.right ?? Infinity) <= origin.right,
+          top: el.scrollTop,
+          left: el.scrollLeft,
+        };
+      });
+    const before = await position();
+    expect(before.firstVisible).toBe(true);
+    await region.evaluate((el) => el.scrollTo(el.scrollWidth, 350));
+    const after = await position();
+    expect(after.top).toBeGreaterThan(0);
+    expect(after.left).toBeGreaterThan(0);
+    expect(after.heading).toBe(before.heading);
+    expect(after.pinned).toBe(before.pinned);
+    expect(after.second).toBe(before.second);
+    expect(after.path).toBe(before.path);
+    await region.getByRole("columnheader").last().getByRole("button").focus();
+    expect((await position()).top).toBe(after.top);
+    await page.keyboard.press("Tab");
+    const release = region.getByRole("button", { name: "/c の固定を解除" });
+    await expect(release).toBeFocused();
+    await expect(release).toBeInViewport();
+    expect((await position()).left).toBe(after.left);
+    expect((await position()).top).toBe(after.top);
+    await page.getByRole("button", { name: "固定 2 行を折りたたむ" }).click();
+    await expect(region.getByRole("rowheader")).toHaveCount(27);
+    await page.getByRole("button", { name: "固定 2 行を表示" }).click();
+    await expect(region.getByRole("rowheader")).toHaveCount(29);
+    await page.getByRole("button", { name: "その他", exact: true }).click();
+    await expect(region.getByText("custom_event")).toHaveCount(0);
+    await page
+      .getByLabel("先頭に表示するイベント")
+      .selectOption("custom_event");
+    await expect(first).toContainText("custom_event");
+    await expect(region).toContainText("前週 9");
+    const documentWidth = await page.evaluate(() => {
+      const root = document.documentElement;
+      return {
+        content: root.scrollWidth,
+        available: root.getBoundingClientRect().width,
+      };
+    });
+    expect(documentWidth.content).toBeLessThanOrEqual(documentWidth.available);
+  });
+}
+test("対象期間にないイベントのリンクでは代わりに使う列を明示する", async ({
+  page,
+}) => {
+  await page.goto("/games?gamesEvent=missing");
+  await expect(page.getByText(/「missing」.*「開始」/)).toBeVisible();
+});
+
+test("固定行が表より高い場合も最後の未固定行を操作できる", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("/games");
+  const table = page.getByRole("table", { name: "パス別の週間比較" });
+  for (let i = 0; i < 10; i++)
+    await table
+      .getByRole("button", { name: /を固定$/ })
+      .first()
+      .press("Space");
+  const region = page.getByRole("region", { name: "週間比較のスクロール領域" });
+  await region.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  const last = table
+    .getByRole("rowheader")
+    .last()
+    .getByRole("button", { name: /を固定$/ });
+  await last.click({ timeout: 3000 });
+  await expect(
+    page.getByRole("button", { name: "固定 11 行を折りたたむ" }),
+  ).toBeVisible();
+});

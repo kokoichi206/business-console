@@ -1,0 +1,229 @@
+.weekly-games {
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.weekly-controls,
+.weekly-groups {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.weekly-controls select {
+  width: 11rem;
+}
+.weekly-groups {
+  gap: 5px;
+}
+.weekly-groups button,
+.weekly-order button {
+  padding: 4px 9px;
+  min-height: 36px;
+  font-size: 13px;
+}
+.weekly-groups span {
+  margin-right: 4px;
+}
+.weekly-groups [aria-pressed="true"],
+.weekly-order button {
+  background: var(--selected);
+  color: var(--action);
+}
+.weekly-order {
+  min-height: 48px;
+  color: var(--hint);
+  padding-block: 6px;
+}
+.weekly-scroll {
+  --path-width: 12rem;
+  --heading: 4rem;
+  overflow: auto;
+  max-height: min(64svh, 34rem);
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  scroll-padding-left: var(--path-width);
+  scroll-padding-top: min(
+    calc(var(--heading) + var(--pinned-height)),
+    calc(var(--viewport-height) - 5rem)
+  );
+  overflow-anchor: none;
+}
+/* 固定部自身へのフォーカスでは、その固定部のための余白は不要。 */
+.weekly-scroll:has(thead :focus) {
+  scroll-padding-top: 0;
+}
+.weekly-scroll:has(tbody :focus) {
+  scroll-padding-left: 0;
+}
+.weekly-scroll:has(.weekly-pinned :focus) {
+  scroll-padding-top: var(--heading);
+}
+.weekly-games table {
+  border-spacing: 0;
+  width: 100%;
+  white-space: nowrap;
+}
+.weekly-games :is(th, td) {
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  padding: 8px 12px;
+}
+.weekly-games th:first-child {
+  text-align: left;
+}
+.weekly-games td b {
+  font-size: 16px;
+}
+.weekly-games small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.weekly-games td span {
+  color: var(--fg);
+}
+.weekly-scroll button {
+  border: 0;
+  padding: 0;
+  border-radius: 5px;
+}
+.weekly-scroll button:focus-visible {
+  outline-offset: -3px;
+}
+.weekly-scroll thead {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.weekly-scroll thead th {
+  padding: 0;
+  height: var(--heading);
+  background: var(--selected);
+}
+.weekly-scroll thead button {
+  padding-inline: 12px;
+  text-align: right;
+  width: 100%;
+  height: 100%;
+  min-width: 7.5rem;
+}
+.weekly-scroll thead span {
+  color: var(--action);
+}
+.weekly-scroll th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: var(--path-width);
+  padding: 0;
+  box-shadow: 1px 0 var(--line);
+}
+.weekly-scroll thead th:first-child {
+  padding-left: 12px;
+}
+.weekly-scroll :is(th, td):nth-child(2) {
+  background: var(--selected);
+  color: var(--action);
+}
+.weekly-scroll [aria-sort] {
+  box-shadow: inset 0 -3px var(--action);
+}
+.weekly-scroll tbody tr:hover > *,
+.weekly-scroll tbody tr:focus-within > *,
+.weekly-scroll thead button:hover {
+  background: color-mix(in srgb, var(--action) 10%, var(--bg));
+}
+.weekly-pinned {
+  position: sticky;
+  top: min(
+    var(--heading),
+    calc(var(--viewport-height) - var(--pinned-height) - 5rem)
+  );
+  z-index: 2;
+}
+.weekly-pinned tr:last-child > * {
+  border-bottom-color: var(--action);
+}
+.weekly-path {
+  width: var(--path-width);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.weekly-path button:first-child {
+  min-width: 44px;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--action);
+}
+.weekly-path button[data-pinned="true"] {
+  background: var(--action);
+  color: var(--bg);
+}
+.weekly-path button[data-pinned="true"]:focus-visible {
+  outline-color: var(--bg);
+}
+.weekly-path button:last-child {
+  text-align: left;
+  padding-inline: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding-block: 4px;
+}
+.weekly-path span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  display: block;
+  white-space: normal;
+  line-height: 1.35;
+}
+.weekly-detail {
+  background: var(--bg);
+  color: var(--fg);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  width: min(34rem, 96vw);
+  padding: 12px;
+}
+.weekly-detail::backdrop {
+  background: #0006;
+}
+.weekly-detail table {
+  white-space: normal;
+}
+.weekly-detail .line {
+  position: sticky;
+  top: -12px;
+  background: var(--bg);
+}
+@container (width < 42rem) {
+  .weekly-scroll {
+    --path-width: min(9rem, 45cqi);
+  }
+  .weekly-controls select {
+    flex: 1;
+    width: 0;
+    padding-inline: 6px;
+  }
+  .weekly-groups {
+    gap: 4px;
+  }
+  .weekly-path button:last-child {
+    font-size: 13px;
+  }
+  .weekly-groups button {
+    padding-inline: 6px;
+  }
+  .weekly-games :is(td, .weekly-detail th) {
+    padding-inline: 6px;
+  }
+  .weekly-scroll thead button {
+    padding-inline: 6px;
+    min-width: 7rem;
+  }
+  .weekly-order.line {
+    font-size: 12px;
+    gap: 4px;
+  }
+}
