@@ -358,3 +358,88 @@ test("監視の集計は本人と専用エージェントの読み取りだけ�
     );
   }
 });
+
+test("Google 連携の情報と操作を本人だけに限定する", async ({
+  request,
+  page,
+}) => {
+  const headers = { "Cf-Access-Jwt-Assertion": "agent" };
+  expect((await request.get("/api/google", { headers })).status()).toBe(403);
+  expect((await request.get("/agent/google", { headers })).status()).toBe(404);
+  expect(
+    (
+      await request.post("/api/google/remove", {
+        headers: { Origin: "https://example.org" },
+        data: { service: "youtube", id: "a" },
+      })
+    ).status(),
+  ).toBe(403);
+  await page.goto("/connections");
+  await expect(page.getByText("Google の認証設定が必要です。")).toBeVisible();
+});
+test("接続先を分けて日別値と通貨と更新失敗を狭い画面にも表示する", async ({
+  page,
+}) => {
+  const start = "2026-11-01",
+    end = "2026-11-28";
+  const accounts = [
+    {
+      name: "動画の例",
+      id: "a",
+      service: "youtube",
+      zone: "America/Los_Angeles",
+      fetched: 10,
+      attempted: 20,
+      report: {
+        service: "youtube",
+        start,
+        end,
+        rows: [{ day: start, views: 12345, minutes: 30, gained: 3, lost: 1 }],
+      },
+    },
+    {
+      name: "広告の例",
+      id: "b",
+      service: "adsense",
+      zone: "Asia/Tokyo",
+      fetched: 10,
+      attempted: 10,
+      report: {
+        service: "adsense",
+        currency: "JPY",
+        start,
+        end,
+        rows: [
+          {
+            day: end,
+            domain: "example.com",
+            earnings: 12.345,
+            views: 34,
+            clicks: 0,
+          },
+        ],
+      },
+    },
+  ];
+  await page.route("**/api/google", (route) =>
+    route.fulfill({ json: { configured: true, accounts } }),
+  );
+  await page.goto("/connections");
+  await expect(page.getByRole("alert")).toContainText("前回");
+  await expect(page.getByRole("article").first()).toContainText("12,345");
+  await expect(page.getByRole("article").last()).toContainText("JPY");
+  await expect(
+    page.getByRole("cell", { name: "12.345", exact: true }),
+  ).toBeVisible();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page
+      .getByRole("radio", { name: width === 390 ? "ライト" : "ダーク" })
+      .check();
+    const layout = await page.evaluate(() => ({
+      content: document.documentElement.scrollWidth,
+      available: document.documentElement.getBoundingClientRect().width,
+    }));
+    expect(layout.content).toBe(layout.available);
+  }
+});

@@ -5,7 +5,8 @@
   "exports": {
     "./analytics": "./src/analytics.ts",
     "./publications": "./src/publications.ts",
-    "./site-events": "./src/siteEvents.ts"
+    "./site-events": "./src/siteEvents.ts",
+    "./google": "./src/google.ts"
   },
   "dependencies": {
     "zod": "^4.6.7"

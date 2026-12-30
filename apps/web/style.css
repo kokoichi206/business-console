@@ -715,3 +715,57 @@ footer {
 .site-pair [aria-sort] svg {
   color: var(--action);
 }
+.connections .line {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.connections article,
+.choose-google {
+  border-top: 1px solid var(--line);
+  margin: 18px 0 0;
+  padding: 18px 0 0;
+}
+.choose-google {
+  background: var(--selected);
+  border-radius: 10px;
+  padding: 18px;
+}
+.choose-google .line,
+.connections details {
+  margin: 14px 0;
+}
+.connections h3 {
+  margin: 0;
+}
+.connections summary,
+.connections a {
+  color: var(--action);
+  cursor: pointer;
+}
+.connections a {
+  text-decoration: underline;
+}
+.google-scroll {
+  overflow: auto;
+  max-height: 420px;
+}
+.google-scroll table {
+  width: 100%;
+  border-spacing: 0;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.google-scroll :is(th, td) {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: right;
+}
+.google-scroll th:first-child {
+  text-align: left;
+}
+.google-scroll thead th {
+  position: sticky;
+  top: 0;
+  background: var(--selected);
+}

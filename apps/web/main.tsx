@@ -11,6 +11,7 @@ import { Analytics } from "./features/games/Analytics.tsx";
 import { SiteEvents } from "./features/sites/SiteEvents.tsx";
 import { Import } from "./features/import/Import.tsx";
 import { ImportedGames, savedGames } from "./features/import/ImportedGames.tsx";
+import { Connections } from "./features/google/Connections.tsx";
 import { Posts } from "./features/publications/Posts.tsx";
 
 function Dashboard() {
@@ -22,7 +23,8 @@ function Dashboard() {
     const raw = sessionStorage.getItem("preview");
     return raw ? records.parse(JSON.parse(raw)) : null;
   });
-  const preview = path === "/import" ? null : temporary;
+  const preview =
+    path === "/import" || path === "/connections" ? null : temporary;
   const posts = preview ?? stored;
   useEffect(() => {
     async function load() {
@@ -58,6 +60,7 @@ function Dashboard() {
             ["/videos", "動画"],
             ["/games", "ゲーム"],
             ["/sites", "サイト"],
+            ["/connections", "連携"],
             ["/import", "取り込み"],
           ].map(([url, title]) => (
             <a
@@ -94,7 +97,9 @@ function Dashboard() {
         {!preview && (path === "/" || path === "/sites") && (
           <SiteEvents query={query} filter={filter} />
         )}
-        {error && !preview ? (
+        {path === "/connections" ? (
+          <Connections query={query} />
+        ) : error && !preview ? (
           <p role="alert">
             読み込めませんでした。<a href={path}>再読み込み</a>
           </p>

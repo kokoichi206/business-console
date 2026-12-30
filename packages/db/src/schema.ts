@@ -1,3 +1,4 @@
+import type { Report } from "@business-console/contracts/google";
 import type { Point } from "@business-console/contracts/analytics";
 import type { SiteReport } from "@business-console/contracts/site-events";
 import {
@@ -86,4 +87,19 @@ export const samples = sqliteTable(
     payload: text(),
   },
   (t) => [primaryKey({ columns: [t.scope, t.kind, t.observed] })],
+);
+
+export const googleAccounts = sqliteTable(
+  "google_accounts",
+  {
+    service: text({ enum: ["youtube", "adsense"] }).notNull(),
+    id: text().notNull(),
+    name: text().notNull(),
+    zone: text().notNull(),
+    credential: text().notNull(),
+    attempted: integer(),
+    fetched: integer(),
+    report: text({ mode: "json" }).$type<Report>(),
+  },
+  (t) => [primaryKey({ columns: [t.service, t.id] })],
 );

@@ -6,6 +6,7 @@ import {
   metricsFor,
   latestObservation,
 } from "@business-console/db";
+import { google } from "./google.ts";
 import { recent } from "./monitor.ts";
 import type { D1Database } from "@cloudflare/workers-types";
 import { loadSites, syncSites } from "./siteEvents.ts";
@@ -18,6 +19,7 @@ import { batch } from "@business-console/contracts/publications";
 export type Bindings = {
   DB: D1Database;
   ANALYTICS: string;
+  GOOGLE_OAUTH: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
   TEAM: string;
   OWNER_AUD: string;
@@ -66,6 +68,10 @@ export function createApp(
   });
   for (const path of ["/api/analytics/*", "/api/sites/*"])
     app.use(path, bodyLimit({ maxSize: 1024 }), writes);
+  app.use("/api/google/*", bodyLimit({ maxSize: 1024 }), async (c, next) =>
+    c.req.method === "POST" ? writes(c, next) : next(),
+  );
+  app.route("/api/google", google);
   app.post("/api/sites/sync", async (c) => {
     if (!c.env.ANALYTICS || !connection(c.env).sites) return c.body(null, 503);
     const task = syncSites(c.env);

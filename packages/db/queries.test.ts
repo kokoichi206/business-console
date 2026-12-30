@@ -1,3 +1,4 @@
+import type { Account } from "@business-console/contracts/google";
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -233,4 +234,37 @@ void test("移行前の 4 本で保存した行を後続のマイグレーショ
     legacy.prepare("UPDATE analytics_days SET fetched='invalid'").run(),
     /INTEGER/,
   );
+});
+
+void test("複数の接続を分離し更新の逆転や再接続前の書き戻しを防ぐ", async () => {
+  const a = {
+    service: "youtube",
+    id: "one",
+    name: "同名",
+    zone: "America/Los_Angeles",
+  } satisfies Account;
+  const b = { ...a, id: "two" };
+  await repo.connectGoogle(db, a, "first");
+  await repo.connectGoogle(db, b, "second");
+  const [source] = await repo.googleSources(db, a);
+  assert(source);
+  const report = {
+    service: a.service,
+    start: "2026-01-01",
+    end: "2026-01-28",
+    rows: [],
+  };
+  await repo.recordGoogleSync(db, source, 10, report);
+  await repo.recordGoogleSync(db, source, 20, null);
+  await repo.recordGoogleSync(db, source, 15, report);
+  assert.deepEqual(await repo.googleReports(db), [
+    { ...a, report, attempted: 20, fetched: 10 },
+    { ...b, report: null, attempted: null, fetched: null },
+  ]);
+  await repo.connectGoogle(db, a, "third");
+  await repo.recordGoogleSync(db, source, 30, report);
+  await repo.disconnectGoogle(db, b);
+  assert.deepEqual(await repo.googleReports(db), [
+    { ...a, report: null, attempted: null, fetched: null },
+  ]);
 });
