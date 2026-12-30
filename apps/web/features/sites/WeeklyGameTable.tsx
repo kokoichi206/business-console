@@ -193,7 +193,7 @@ export function WeeklyGameTable({
     <div className="weekly-games">
       {current.name !== preferred && (
         <p role="status">
-          期間内に「{preferred}」の記録がありません。「{current.label}
+          期間内に「{requested ?? "開始"}」の記録がありません。「{current.label}
           」で並べています。
         </p>
       )}
@@ -242,7 +242,7 @@ export function WeeklyGameTable({
                 }
               >
                 <span aria-hidden="true">{show ? "−" : "+"}</span>
-                {group}
+                {group === current.group ? group + "（先頭列以外）" : group}
               </button>
             );
           })}

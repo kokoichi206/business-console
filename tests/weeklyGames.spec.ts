@@ -46,6 +46,19 @@ test("直近の値で並べ替えても固定行は選択順に保ち解除し�
   await expect(headers.nth(4)).toContainText("共有");
   await expect(paths.first()).toHaveText("/a");
   await expect(table).toContainText("前週 12（-2）");
+  const zeroRow = table.getByRole("row").filter({ hasText: "/b" });
+  await expect(zeroRow.getByRole("cell").first()).toHaveText("0前週 —");
+  await expect(
+    table.getByRole("button", { name: "/d 順位なし" }),
+  ).toBeVisible();
+  const basic = page.getByRole("button", { name: "基本（先頭列以外）" });
+  await basic.press("Space");
+  await expect(headers.nth(1)).toContainText("開始");
+  await expect(table.getByRole("columnheader", { name: /終了/ })).toHaveCount(
+    0,
+  );
+  await basic.press("Space");
+  await expect(headers.nth(2)).toContainText("終了");
   const button = (name: string) =>
     table.getByRole("button", { name, exact: true });
   await button("/b を固定").press("Enter");
@@ -53,7 +66,7 @@ test("直近の値で並べ替えても固定行は選択順に保ち解除し�
   await button("/a を固定").press("Space");
   await expect(paths.nth(0)).toHaveText("/b");
   await expect(paths.nth(1)).toHaveText("/a");
-  await page.getByRole("button", { name: "人数", exact: true }).click();
+  await page.getByRole("button", { name: "人数", exact: true }).press("Enter");
   await expect(table.getByRole("button", { name: "/a 2 位" })).toBeVisible();
   await expect(table.getByRole("button", { name: "/b 3 位" })).toBeVisible();
   await button("/b の固定を解除").press("Enter");
@@ -72,6 +85,11 @@ test("直近の値で並べ替えても固定行は選択順に保ち解除し�
   await expect(page).toHaveURL(/sort=path&gamesEvent=invite_open/);
   await page.goBack();
   await expect(headers.nth(1)).toContainText("開始");
+  await expect(headers.nth(1)).toHaveAttribute("aria-sort", "descending");
+  await headers.nth(1).getByRole("button").press("Enter");
+  await expect(headers.nth(1)).toHaveAttribute("aria-sort", "ascending");
+  await headers.nth(1).getByRole("button").press("Enter");
+  await expect(headers.nth(1)).toHaveAttribute("aria-sort", "descending");
 });
 
 for (const width of [1280, 320]) {
