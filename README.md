@@ -81,7 +81,7 @@ jq -c --arg property "$GA_PROPERTY_ID" --arg host "$GAME_HOST" \
 - [Terraform CI](.github/workflows/ci-terraform.yml) は `bash infra/check.sh` で再帰的な整形検査、読み取り専用のプロバイダーロックによる初期化、構文検証、Cloudflare の模擬プロバイダーによる認可範囲の検査を実行します。PR には本番の認証情報や state を渡しません。プロバイダー更新時は `terraform -chdir=infra providers lock -platform=darwin_arm64 -platform=linux_amd64` で `.terraform.lock.hcl` を更新します。
 - [ワークフロー CI](.github/workflows/ci-github-workflows.yml) は Action の依存関係、zizmor、ワークフローの記述規約、ShellCheck、配信工程の選択と異常時の停止を検査します。
 
-Action を更新するときは [gh-actions-lock](https://github.com/github/gh-actions-lock) を `gh extension install github/gh-actions-lock --pin v0.4.1` で導入し、リポジトリ直下で `gh actions-lock` を実行します。`uses` の変更と [actions.lock](.github/workflows/actions.lock) のコミット・所有者 ID・リポジトリ ID を一緒にレビューします。`gh actions-lock --verify-local` で網羅性、`gh actions-lock --verify` で参照先との整合性を検査します。外部の再利用ワークフローは呼び出し元でコミット SHA に固定します。
+Action を更新するときは [gh-actions-lock](https://github.com/github/gh-actions-lock) を `gh extension install github/gh-actions-lock --pin v0.4.1` で導入し、リポジトリ直下で `gh actions-lock` を実行します。`uses` の変更と [actions.lock](.github/workflows/actions.lock) のコミット・所有者 ID・リポジトリ ID を一緒にレビューします。`gh actions-lock --verify-local` で網羅性、`gh actions-lock --verify` で参照先との整合性を検査します。リリースタグを持たない共通の lint Action は main を参照し、実行するコミットは同じロックファイルで固定します。
 
 ## デプロイ
 
