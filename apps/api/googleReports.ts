@@ -7,16 +7,8 @@ import type {
 } from "@business-console/contracts/google";
 import type { GoogleSource } from "@business-console/db";
 
-async function get(url: URL, token: string) {
-  const res = await fetch(url, {
-    headers: { Authorization: "Bearer " + token },
-    redirect: "manual",
-    signal: AbortSignal.timeout(15000),
-  });
-  if (!res.ok) throw Error("Google HTTP " + res.status);
-  const json: unknown = await res.json();
-  return json;
-}
+import { get } from "./googleGet.ts";
+import { fetchComparison } from "./youtube.ts";
 const channel = z.object({
   id: z.string().regex(/^UC[\w-]{22}$/),
   snippet: z.object({ title: z.string() }),
@@ -140,6 +132,7 @@ export async function fetchReport(
       service,
       start,
       end,
+      comparison: await fetchComparison(id, token, start, end),
       rows: rows.map(([day, views, minutes, gained, lost]) => ({
         day,
         views,

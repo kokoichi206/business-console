@@ -48,6 +48,14 @@ export function googleSources(db: D1Database, key?: AccountKey) {
     .from(accounts)
     .where(key && match(key));
 }
+export function videoSource(db: D1Database, id: string) {
+  const { credential, report } = accounts;
+  return drizzle(db)
+    .select({ credential, report })
+    .from(accounts)
+    .where(match({ id, service: "youtube" }))
+    .get();
+}
 export type GoogleSource = Awaited<ReturnType<typeof googleSources>>[number];
 export function recordGoogleSync(
   db: D1Database,

@@ -17,6 +17,7 @@ void test("本人の同意後に選んだ接続先だけを登録し両サービ
   const script = bundle.outputFiles[0]?.text;
   assert(script);
   const channel = "UC" + "a".repeat(22);
+  const video = "abcdefghijk";
   const clientId = "example";
   let scope = "",
     challenge = "",
@@ -64,7 +65,45 @@ void test("本人の同意後に選んだ接続先だけを登録し両サービ
         if (url.pathname === "/youtube/v3/channels") {
           assert.equal(url.searchParams.get("mine"), "true");
           return Response.json({
-            items: [{ id: channel, snippet: { title: "動画 A" } }],
+            items: [
+              {
+                id: channel,
+                snippet: { title: "動画 A" },
+                contentDetails: { relatedPlaylists: { uploads: "uploads" } },
+              },
+            ],
+          });
+        }
+        if (url.pathname === "/youtube/v3/playlistItems")
+          return Response.json({
+            items: [
+              {
+                status: { privacyStatus: "public" },
+                contentDetails: { videoId: video },
+              },
+              {
+                status: { privacyStatus: "private" },
+                contentDetails: { videoId: "unpublished" },
+              },
+            ],
+          });
+        if (url.pathname === "/youtube/v3/videos") {
+          assert.equal(url.searchParams.get("id"), video);
+          return Response.json({
+            items: [
+              {
+                id: video,
+                snippet: {
+                  channelId: channel,
+                  title: "公開した動画",
+                  publishedAt: new Date(
+                    Date.now() - 10 * 86400000,
+                  ).toISOString(),
+                },
+                status: { privacyStatus: "public" },
+                contentDetails: { duration: "PT1M2S" },
+              },
+            ],
           });
         }
         if (url.pathname === "/v2/accounts")
@@ -79,6 +118,32 @@ void test("本人の同意後に選んだ接続先だけを登録し両サービ
           });
         if (url.pathname === "/v2/reports") {
           assert.equal(url.searchParams.get("ids"), "channel==" + channel);
+          if (url.searchParams.has("filters")) {
+            assert.equal(url.searchParams.get("filters"), "video==" + video);
+            const dimensions = url.searchParams.get("dimensions");
+            const columns = dimensions + "," + url.searchParams.get("metrics");
+            const row =
+              dimensions === "elapsedVideoTimeRatio"
+                ? [0.5, 1.1]
+                : [
+                    ...(dimensions === "day"
+                      ? [url.searchParams.get("endDate")]
+                      : [video, "shorts"]),
+                    22,
+                    10,
+                    68,
+                    109.7,
+                    -1,
+                    0,
+                    0,
+                    1,
+                    0,
+                  ];
+            return Response.json({
+              columnHeaders: columns.split(",").map((name) => ({ name })),
+              rows: [row],
+            });
+          }
           return Response.json({
             columnHeaders: [
               "day",
@@ -185,6 +250,20 @@ void test("本人の同意後に選んだ接続先だけを登録し両サービ
       gained: 2,
       lost: 0,
     });
+    assert(yt?.report?.service === "youtube");
+    assert.equal(yt.report.comparison?.uploads[0]?.duration, 62);
+    assert.equal(yt.report.comparison?.stats[0]?.percentage, 109.7);
+    const request = { id: channel, window: "7", kind: "retention", video };
+    assert.equal(
+      (await send("/videos", { ...request, video: "unpublished" })).status,
+      404,
+    );
+    const curve: unknown = await (await send("/videos", request)).json();
+    assert.deepEqual(curve, [[0.5, 1.1]]);
+    const week: unknown = await (
+      await send("/videos", { id: channel, kind: "compare", window: "7" })
+    ).json();
+    assert.deepEqual(week, yt.report.comparison?.stats);
     assert.deepEqual(ad?.report?.rows[0], {
       day: "2026-11-20",
       domain: "example.com",
