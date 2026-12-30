@@ -1,33 +1,42 @@
 # D1 の変更手順
 
-テーブルの望ましい状態は [src/schema.ts](src/schema.ts) に定義します。[Drizzle Kit](https://orm.drizzle.team/docs/drizzle-kit-generate) が前回のスナップショットとの差分を SQL に変換します。[Wrangler](https://developers.cloudflare.com/d1/reference/migrations/) は [migrations](migrations) の SQL を適用し、環境ごとの `d1_migrations` に適用履歴を記録します。Terraform はデータベース本体を管理します。
+テーブルは [Drizzle の定義](src/schema.ts)で管理します。[Drizzle Kit](https://orm.drizzle.team/docs/drizzle-kit-generate) が直前のスナップショットとの差分を SQL に変換し、[Wrangler](https://developers.cloudflare.com/d1/reference/migrations/) が環境ごとに未適用の SQL を実行します。Terraform が作成するのはデータベース本体です。
 
-## スキーマの変更
+## マイグレーションを追加する
 
-リポジトリのルートで実行します。
+コマンドはリポジトリのルートで実行します。
 
-1. `src/schema.ts` の Drizzle 定義を変更します。
-2. `npm run migrations:generate -- --name=add_example` の末尾を変更内容に置き換えます。連番に続く名前は英小文字で始め、英小文字・数字・アンダースコアを使います。
-3. SQL と `migrations/meta` の差分をレビューします。全テーブルで SQLite の `STRICT` を維持します。Drizzle Kit 0.31.11 はこの指定を生成しないため、新しいテーブルと再構築用の一時テーブルは生成された `CREATE TABLE` の末尾を `) STRICT;` にします。再構築では既存行の移し方、外部キー、旧 Worker との互換性も確認します。
-4. `npm run migrations:check` と `npm run test:db` を実行します。変更箇所に対応するデータと期待値を [queries.test.ts](queries.test.ts) に追加します。
-5. `npm run migrations:list` でローカルの未適用分を確認し、`npm run migrate:local` で適用します。再び一覧を確認し、スキーマ、SQL、生成履歴を一緒にコミットします。
+1. [packages/db/src/schema.ts](src/schema.ts) を編集し、`npm run migrations:generate -- --name=add_example` を実行します。`add_example` は変更内容に合わせて、英小文字から始まる英小文字・数字・アンダースコアの名前に置き換えます。
+2. [生成した SQL](migrations) と [スナップショットと履歴](migrations/meta)を確認します。Drizzle Kit 0.31.11 は `STRICT` を生成しません。新規テーブルと再構築用の一時テーブルの `CREATE TABLE` を `) STRICT;` で閉じます。再構築する場合はデータの移し方と外部キーも確認します。
+3. [queries.test.ts](queries.test.ts) に変更対象のデータと期待値を追加し、下のコマンドで検査します。
+4. ローカルの未適用分を確認して適用します。再度一覧を確認し、定義、SQL、生成履歴を一緒にコミットします。
 
-`0004_monitor.sql` までが既存 DB の基準です。`0004_snapshot.json` はその時点の 7 テーブルをまとめたものです。新規 DB には 0001 から適用します。既存 DB では適用済みのファイル名を維持し、0005 以降の未適用分だけを実行します。`drizzle-kit push` は使用しません。
+```sh
+npm run migrations:check
+npm run test:db
+npm run migrations:list
+npm run migrate:local
+npm run migrations:list
+```
 
-## クエリと検査
+`migrations:check` は全 SQL を空の SQLite に適用し、定義から作った別の DB と列、主キー、外部キー、インデックスなどを比較します。PR では既存 SQL と生成履歴の書き換えも検査します。`test:db` は Miniflare のローカル D1 で新規作成と既存データの移行を検査します。
 
-アプリは `@business-console/db` の公開関数を呼びます。Drizzle がスキーマから列名・型・NULL 許容を推論します。JSON の型指定は実行時の検証を行わないため、外部入力は契約スキーマで検証します。
+## 生成履歴が 0004 から始まる理由
 
-[投稿の一括保存](src/publications.ts) は [D1 のバインド変数上限](https://developers.cloudflare.com/d1/platform/limits/) を超えずに親子を同時に保存するため、JSON をバインドした 2 文を同じ D1 バッチで実行します。取得時の JSON 集約も SQL 式を使い、集約結果を Zod で検証します。
+[0004_snapshot.json](migrations/meta/0004_snapshot.json) は `0004_monitor.sql` までの 7 テーブルをまとめた最初のスナップショットです。新規 DB には 0001 から順に適用します。既存 DB には `d1_migrations` に記録されていないファイルだけを適用します。過去の SQL の改名や編集、`drizzle-kit push` は行いません。
 
-- `npm run migrations:check` は定義と生成履歴の照合に加え、空の SQLite に全 SQL を適用し、定義から作った別の DB と列、主キー、外部キー、インデックスなどを比較します。PR では既存 SQL と生成履歴の書き換えも検査します。
-- `npm run test:db` は Miniflare のローカル D1 に SQL を適用し、空の DB と 0004 時点のデータを入れた DB で実際のクエリを検査します。
-- `npm run check` は両検査、型検査、lint、Worker テストを実行します。CI のブラウザテストは Wrangler でローカル D1 を作成します。
+```sh
+npx wrangler d1 execute business-console --local --command "SELECT name, applied_at FROM d1_migrations ORDER BY id"
+```
 
-適用履歴は `npx wrangler d1 execute business-console --local --command "SELECT name, applied_at FROM d1_migrations ORDER BY id"` で確認できます。
+## クエリを変更する
 
-## 本番への反映
+アプリは [`@business-console/db`](src/index.ts) の公開関数を呼びます。Drizzle が JSON の型を推論しても保存内容は検証されないため、取得した JSON は契約スキーマで検証します。
 
-[GitHub Actions](../../.github/workflows/deploy.yml) が main の検査後に [deploy.sh](../../scripts/deploy.sh) を実行します。Terraform の出力から本番 DB の ID を設定し、先に新しい Worker をアップロードします。[差分判定](../../scripts/deploy-changes.sh)で D1 更新を選択した場合は、Wrangler で未適用の SQL を順番に実行します。SQL の適用に失敗した場合はトラフィックを切り替えません。
+[投稿の一括保存](src/publications.ts) は JSON をバインドした 2 文を同じ D1 バッチで実行します。これで [D1 のバインド変数上限](https://developers.cloudflare.com/d1/platform/limits/)に収めながら、観測値の保存に失敗した場合に投稿だけが残るのを防ぎます。
 
-配信に失敗した場合も適用済みの SQL は残ります。以前の Worker が動作する変更を先に入れ、不要な列の削除は参照をなくした後の別のリリースで行います。適用済みの変更を訂正する場合も新しい SQL を追加します。
+## 本番で旧 Worker が動く時間を考慮する
+
+[本番配信](../../scripts/deploy.sh)は新しい Worker をアップロードし、[差分判定](../../scripts/deploy-changes.sh)で選んだ D1 更新が成功してからトラフィックを切り替えます。切り替えに失敗しても適用済みの SQL は残ります。
+
+先に旧 Worker でも動く変更を入れます。列を廃止する場合はその列の参照をなくした Worker を配信し、次の配信で列を削除します。適用済みの変更を訂正する場合も新しい SQL を追加します。

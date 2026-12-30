@@ -1,0 +1,72 @@
+# Google 連携の設定
+
+ゲームとサイトの GA4 にはサービスアカウントを使います。YouTube と AdSense は管理画面から運営者本人が Google にログインして接続します。どちらも閲覧権限だけを使います。
+
+## GA4 の取得先を追加する
+
+1. Google Cloud で Google Analytics Data API を有効にします。
+2. 対象の GA4 プロパティに専用サービスアカウントを閲覧者として追加します。コストと収益の閲覧に制限は付けません。集計の基準は `Asia/Tokyo` です。各プロパティのタイムゾーンを確認してください。
+3. Worker の Secret `ANALYTICS` に、[設定スキーマ](../apps/api/analytics.ts)に合う JSON を登録します。
+
+ゲームだけなら、サービスアカウントの鍵ファイルをリポジトリの外に置き、`SERVICE_ACCOUNT_FILE` にそのパスを設定します。`GA_PROPERTY_ID` には数字のプロパティ ID、`GAME_HOST` にはホスト名を設定します。
+
+```sh
+jq -c --arg property "$GA_PROPERTY_ID" --arg host "$GAME_HOST" \
+  '{property:$property,host:$host,email:.client_email,key:.private_key}' \
+  "$SERVICE_ACCOUNT_FILE" |
+  npx wrangler secret put ANALYTICS --name business-console
+```
+
+このコマンドは Secret 全体を置き換えます。すでにサイトや監視を設定している場合は、次の項目を含めた JSON を渡してください。鍵を更新したら、画面で取得日時が進んだことを確認してから旧鍵を失効させます。
+
+| 追加する項目 | 設定する値 |
+| --- | --- |
+| `sites.blog` と `sites.shop` | それぞれに `property` と `host` を持つオブジェクト。商品別の集計には `shop` を使用 |
+| `monitor.start` | ゲームの集計開始日を日本時間の `YYYY-MM-DD` で指定 |
+| `monitor.booth` | `property`、`host`、集計開始日 `start`、無料版と有料版の商品 ID `free` と `paid` |
+
+`sites` と `monitor` はそれぞれ省略できます。設定する場合は項目ごとに表の値をすべて文字列で指定し、追加先のプロパティにも閲覧権限を付けます。[監視結果の読み方](agent.md)も参照してください。
+
+<details>
+<summary>サイトと監視も含めて登録する例</summary>
+
+各プロパティの ID とホスト名、集計開始日、商品 ID を環境変数に設定してから実行します。ゲームだけの場合と同じ鍵ファイルを使います。
+
+```sh
+jq -c --arg property "$GA_PROPERTY_ID" --arg host "$GAME_HOST" \
+  --arg blog "$BLOG_PROPERTY_ID" --arg blogHost "$BLOG_HOST" \
+  --arg shop "$SHOP_PROPERTY_ID" --arg shopHost "$SHOP_HOST" \
+  '{property:$property,host:$host,email:.client_email,key:.private_key,
+    monitor:{start:env.GAME_START,booth:{property:env.BOOTH_PROPERTY_ID,host:env.BOOTH_HOST,start:env.BOOTH_START,free:env.FREE_ITEM_ID,paid:env.PAID_ITEM_ID}},
+    sites:{blog:{property:$blog,host:$blogHost},shop:{property:$shop,host:$shopHost}}}' "$SERVICE_ACCOUNT_FILE" |
+  npx wrangler secret put ANALYTICS --name business-console
+```
+
+</details>
+
+## YouTube と AdSense を接続する
+
+1. Google Cloud で YouTube Data API v3、YouTube Analytics API、AdSense Management API を有効にします。ウェブアプリケーションの OAuth クライアントに、本番オリジンの `/api/google/callback` をリダイレクト URI として登録します。外部アプリのテストモードでは、これらの API へのアクセスに使う[更新用トークンは 7 日で失効します](https://developers.google.com/identity/protocols/oauth2#expiration)。
+2. リポジトリ外の JSON ファイルに `clientId`、`clientSecret`、`key` を用意します。`key` は暗号学的乱数 32 バイトを Base64URL で表した文字列です。変更すると、既存の接続先すべてで再認可が必要になります。
+3. ファイルのパスを `GOOGLE_OAUTH_FILE` に設定し、標準入力から登録します。
+
+```sh
+npx wrangler secret put GOOGLE_OAUTH --name business-console < "$GOOGLE_OAUTH_FILE"
+```
+
+「連携」でサービスを選び、Google の画面で閲覧を許可します。表示名と ID を照合して「接続する」を押します。複数のチャンネルを使う場合はチャンネルごとに追加します。
+
+サービスとチャンネル ID またはパブリッシャー ID の組で[接続先を区別](../packages/db/src/google.ts)します。同じ ID を選び直すと、以前の集計を消して再取得します。解除する場合は[保存と削除の範囲](../PRIVACY.md)を確認してください。
+
+## 更新が遅いとき
+
+[定期実行](../apps/api/index.ts)と手動更新では、次の範囲を取得します。
+
+| 対象 | 定期実行 | 取得する範囲 |
+| --- | --- | --- |
+| ゲームの開始回数 | 毎時 17 分 | 当日を含む 28 日分。直近 4 日を毎回取り直し、古い日を最大 5 日ずつ補完 |
+| サイトのイベント | 毎時 17 分 | 当日を含む 28 日分をホストごとに取得 |
+| GA4 の週間比較 | 毎時 17 分 | 昨日までの 7 日間とその前の 7 日間 |
+| YouTube と AdSense | UTC の 0 時・6 時・12 時・18 時の各 37 分 | 各サービスの昨日までの 28 日分。接続時にも取得 |
+
+ゲームの取得では、しきい値やサンプリングによる欠測、日別データの 300,000 バイト超過、通信失敗があった日の前回値を残します。サイトと週間比較は集計対象ごとに、YouTube と AdSense は接続先ごとに前回の成功分を残します。画面の取得日時と[比較対象の期間](metrics.md)を分けて確認してください。
