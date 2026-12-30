@@ -36,6 +36,7 @@ export default [
   {
     ignores: [
       "**/dist/**",
+      "**/storybook-static/**",
       ".wrangler/**",
       "infra/**",
       "playwright-report/**",

@@ -28,6 +28,16 @@ terraform -chdir=infra validate
 
 テスト用の認証は tests/local.ts のローカルサーバーに限定しています。本番のエントリーポイントは apps/api/index.ts です。
 
+## コンポーネントと Storybook
+
+複数の機能で使う部品は [components](apps/web/components) に、個別の画面や表示用の集計は [features](apps/web/features) に置きます。データの取得は画面側で行い、表示部品には値と操作を渡します。部品の隣の `*.stories.tsx` で操作と表示状態を確認できます。実データや認証情報は使用しません。
+
+リポジトリのルートで `npm run storybook` を実行し、[ローカルの Storybook](http://127.0.0.1:6006/) を開きます。上部の配色メニューでライトとダークを切り替えられます。
+
+- `npm run storybook:build` で静的ファイルを `apps/web/storybook-static` に出力します。Worker が配信する `apps/web/dist` とは別です。
+- `npm run storybook:test` で Chromium 上の操作とアクセシビリティを検査します。
+- CI ではアプリのブラウザテストに加えて上記の両方を実行します。
+
 ## 取り込み
 
 「全件をこのタブで確認」を選ぶと、取り込み候補をサーバーに送信せずに表示できます。「確認を終了」でタブ内の確認データを消去します。
