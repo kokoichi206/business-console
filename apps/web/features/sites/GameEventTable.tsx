@@ -123,13 +123,16 @@ export function GameEventTable({
   rows: PageRow[];
   interval: GameInterval | "week";
 }) {
-  const previousLabel = interval === "week" ? "前週" : "前区間";
+  const previousLabel =
+    interval === "week" ? "前週" : interval === "1440" ? "前日" : "前区間";
   const comparison = {
     week: "週間比較",
     "30": "30 分比較",
     "60": "1 時間比較",
+    "1440": "日別比較",
   }[interval];
-  const comparisonSuffix = interval === "week" ? comparison : " " + comparison;
+  const comparisonSuffix =
+    interval === "week" || interval === "1440" ? comparison : " " + comparison;
   const [unit, setUnit] = useState("count");
   const [showColumns, setShowColumns] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);

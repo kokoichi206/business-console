@@ -217,8 +217,9 @@ export function PageComparison({
     choices?.find((r) => r.id === query.get("site")) ?? choices?.[0];
   if (!report && !failed) return null;
   const choice = query.get("gamesInterval");
-  const interval = choice === "60" || choice === "week" ? choice : "30";
-  const hourly = games && interval !== "week";
+  const interval =
+    choice === "day" || choice === "60" || choice === "week" ? choice : "30";
+  const onDemand = games && interval !== "week";
   return (
     <section className="insights">
       <div className="line">
@@ -229,13 +230,14 @@ export function PageComparison({
             choices={[
               ["30", "30 分"],
               ["60", "1 時間"],
+              ["day", "日別"],
               ["week", "週間"],
             ]}
             value={interval}
             onChange={(value) => filter("gamesInterval", value)}
           />
         )}
-        {!hourly && (
+        {!onDemand && (
           <RefreshButton
             busy={busy}
             target="週間比較"
@@ -256,10 +258,10 @@ export function PageComparison({
               />
             </div>
           )}
-          {hourly ? (
+          {onDemand ? (
             <GameIntervals
               key={interval}
-              minutes={interval}
+              minutes={interval === "day" ? "1440" : interval}
               order={eventOrder({ query, filter })}
             />
           ) : (

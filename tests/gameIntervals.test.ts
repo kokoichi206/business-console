@@ -128,3 +128,57 @@ void test("GA4 の最新イベントがある区間を除きパスとイベン�
     ],
   });
 });
+
+void test("日別は日本時間の午前 0 時を終端にして昨日と一昨日を直接比較する", async (t) => {
+  const end = Date.parse("2026-01-01T00:00:00+09:00");
+  assert(gameIntervalRequest.safeParse({ minutes: "1440", end }).success);
+  assert(
+    !gameIntervalRequest.safeParse({ minutes: "1440", end: end + 9 * hour })
+      .success,
+  );
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const ANALYTICS = JSON.stringify({
+    property: "123",
+    host: "example.org",
+    email: "viewer@example.org",
+    key: privateKey.export({ type: "pkcs8", format: "pem" }),
+  });
+  const reports: unknown[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, options: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token")
+        return Response.json({ access_token: "test" });
+      const report: unknown = await new Request(url, options).json();
+      reports.push(report);
+      return Response.json({ metadata: { timeZone: "Asia/Tokyo" } });
+    },
+  );
+  const now = end + hour;
+  t.mock.method(Date, "now", () => now);
+  const response = await app.request(
+    "http://localhost/api/pages/games",
+    {
+      method: "POST",
+      headers: {
+        Origin: "http://localhost",
+        "Content-Type": "application/json",
+        "Cf-Access-Jwt-Assertion": "owner",
+      },
+      body: JSON.stringify({ minutes: "1440" }),
+    },
+    { ANALYTICS },
+  );
+  assert.equal(response.status, 200);
+  const json: unknown = await response.json();
+  assert.partialDeepStrictEqual(json, { end, rows: [] });
+  assert.equal(reports.length, 2);
+  for (const [i, date] of ["2025-12-31", "2025-12-30"].entries()) {
+    assert.partialDeepStrictEqual(reports[i], {
+      dateRanges: [{ startDate: date, endDate: date }],
+      dimensionFilter: { filter: { fieldName: "hostName" } },
+      metrics: [{ name: "eventCount" }, { name: "totalUsers" }],
+    });
+  }
+});

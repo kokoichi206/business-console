@@ -1,3 +1,4 @@
+import { hour } from "./analytics.ts";
 import { z } from "zod";
 export const siteIds = ["blog", "shop"] as const;
 export type SiteId = (typeof siteIds)[number];
@@ -39,7 +40,7 @@ export const pageReports = z.array(
 );
 export type PageReport = z.infer<typeof pageReports>[number];
 
-export const gameInterval = z.enum(["30", "60"]);
+export const gameInterval = z.enum(["30", "60", "1440"]);
 export type GameInterval = z.infer<typeof gameInterval>;
 export const gameIntervalRequest = z
   .object({
@@ -48,7 +49,7 @@ export const gameIntervalRequest = z
   })
   .refine(
     ({ minutes, end }) =>
-      end === undefined || end % (Number(minutes) * 60000) === 0,
+      end === undefined || (end + 9 * hour) % (Number(minutes) * 60000) === 0,
   );
 export type GameIntervalRequest = z.infer<typeof gameIntervalRequest>;
 export const gameIntervalReport = z.object({

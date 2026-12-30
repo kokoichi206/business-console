@@ -1,5 +1,5 @@
 import { gameIntervalRequest } from "@business-console/contracts/site-events";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const fetched = Date.parse("2026-12-30T12:00:00+09:00");
 const rows = [
@@ -32,7 +32,11 @@ test.beforeEach(async ({ page }) => {
     return route.fulfill({
       json: {
         latest: fetched + 8 * 60000,
-        end: input.end ?? fetched,
+        end:
+          input.end ??
+          (input.minutes === "1440"
+            ? Date.parse("2026-12-30T00:00:00+09:00")
+            : fetched),
         rows:
           input.minutes === "60"
             ? rows.filter(([path]) => path !== "/b")
@@ -202,14 +206,7 @@ for (const width of [1280, 320]) {
     await region.getByRole("button", { name: /custom_event/ }).click();
     await expect(first).toContainText("custom_event");
     await expect(region).toContainText("前区間 9");
-    const documentWidth = await page.evaluate(() => {
-      const root = document.documentElement;
-      return {
-        content: root.scrollWidth,
-        available: root.getBoundingClientRect().width,
-      };
-    });
-    expect(documentWidth.content).toBeLessThanOrEqual(documentWidth.available);
+    await expectNoOverflow(page);
   });
 }
 test("対象期間にないイベントのリンクでは代わりに使う列を明示する", async ({
@@ -310,3 +307,37 @@ test("時間比較は本人の同一オリジンからの要求に限る", async
   );
   expect((await query(local, "owner", "10")).status()).toBe(400);
 });
+
+test("日別を日本時間の昨日で開き前日と比較して前後に移動できる", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto("/games?gamesEvent=level_start");
+  await page.getByRole("button", { name: "/b を固定" }).click();
+  await page.getByRole("button", { name: "日別", exact: true }).click();
+  await expect(page).toHaveURL(/gamesInterval=day/);
+  const table = page.getByRole("table", { name: "パス別の日別比較" });
+  await expect(table.getByRole("rowheader").first()).toContainText("/b");
+  await expect(table).toContainText("前日 12（-2）");
+  await expect(page.getByText("2026-12-29", { exact: true })).toBeVisible();
+  await expect(page.getByText("前日 2026-12-28")).toBeVisible();
+  await expect(page.getByRole("button", { name: "次へ" })).toBeDisabled();
+  await page.getByRole("button", { name: "前へ" }).click();
+  await expect(page.getByText("前日 2026-12-27")).toBeVisible();
+  await page.getByRole("button", { name: "最新へ" }).click();
+  await expect(page.getByText("2026-12-29", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(table).toBeVisible();
+  await expectNoOverflow(page);
+});
+
+async function expectNoOverflow(page: Page) {
+  const documentWidth = await page.evaluate(() => {
+    const root = document.documentElement;
+    return {
+      content: root.scrollWidth,
+      available: root.getBoundingClientRect().width,
+    };
+  });
+  expect(documentWidth.content).toBeLessThanOrEqual(documentWidth.available);
+}
