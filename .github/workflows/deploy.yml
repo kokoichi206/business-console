@@ -1,0 +1,99 @@
+name: deploy
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  checks:
+    if: github.ref == 'refs/heads/main'
+    uses: $/.github/workflows/ci.yml
+
+  detect:
+    name: Detect changes since the last successful deployment
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      infrastructure: ${{ steps.changes.outputs.infrastructure }}
+      migration: ${{ steps.changes.outputs.migration }}
+      worker: ${{ steps.changes.outputs.worker }}
+    steps:
+      - name: Checkout deployment history
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Select deployment steps
+        id: changes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=full
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // "full"')
+          fi
+          echo "Baseline: $base"
+          bash scripts/deploy-changes.sh "$base" | tee -a "$GITHUB_OUTPUT"
+
+  production:
+    name: Deploy and verify production
+    needs:
+      - checks
+      - detect
+    if: needs.detect.outputs.worker == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      WRANGLER_SEND_METRICS: "false"
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - name: Reject a stale deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          test "$GITHUB_SHA" = "$latest"
+
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js dependencies
+        uses: $/.github/actions/setup-node
+
+      - name: Build Web
+        run: npm run build
+
+      - name: Set up Terraform
+        uses: $/.github/actions/setup-terraform
+
+      - name: Apply selected changes and check the active revision
+        run: bash scripts/deploy.sh
+        env:
+          APPLY_INFRA: ${{ needs.detect.outputs.infrastructure }}
+          APPLY_MIGRATIONS: ${{ needs.detect.outputs.migration }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TF_VAR_owner: ${{ secrets.OWNER_EMAIL }}
+          TF_VAR_hostname: ${{ secrets.HOSTNAME_CONSOLE }}
+          ACCESS_TEAM: ${{ secrets.ACCESS_TEAM }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET }}

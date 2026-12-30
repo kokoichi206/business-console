@@ -1,0 +1,15 @@
+name: Set up Terraform
+description: ローカルと同じ Terraform CLI を使う
+runs:
+  using: composite
+  steps:
+    - name: Read Terraform version
+      id: version
+      shell: bash
+      run: echo "version=$(awk '/^terraform /{print $2}' .tool-versions)" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Terraform
+      uses: hashicorp/setup-terraform@v4.0.1
+      with:
+        terraform_version: ${{ steps.version.outputs.version }}
+        terraform_wrapper: false

@@ -16,10 +16,17 @@ run() {
   fi
 }
 run init terraform -chdir=infra init -input=false -lockfile=readonly
-run plan terraform -chdir=infra plan -input=false -out="$work/release.tfplan"
-terraform -chdir=infra show -json "$work/release.tfplan" |
-  jq -e 'all(.resource_changes[]?; .change.actions | index("delete") == null)' >/dev/null
-run apply terraform -chdir=infra apply -input=false "$work/release.tfplan"
+if [[ "${APPLY_INFRA:?}" == true ]]; then
+  run plan terraform -chdir=infra plan -input=false -lock-timeout=5m -out="$work/deploy.tfplan"
+  terraform -chdir=infra show -json "$work/deploy.tfplan" |
+    jq '[.resource_changes[]?.change.actions[]] | group_by(.) | map({key: first, value: length}) | from_entries' > "$work/counts"
+  jq -r 'to_entries[] | "- Terraform \(.key) · \(.value)"' "$work/counts" >> "$GITHUB_STEP_SUMMARY"
+  if ! jq -e 'has("delete") | not' "$work/counts" >/dev/null; then
+    echo "削除または置き換えを伴うため適用を中止しました。" >&2
+    exit 1
+  fi
+  run apply terraform -chdir=infra apply -input=false -lock-timeout=5m "$work/deploy.tfplan"
+fi
 terraform -chdir=infra output -json >"$work/outputs"
 unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY TF_VAR_owner
 jq --slurpfile outputs "$work/outputs" '
@@ -28,8 +35,15 @@ jq --slurpfile outputs "$work/outputs" '
   .routes=[{pattern:env.TF_VAR_hostname,custom_domain:true}] |
   .vars={TEAM:env.ACCESS_TEAM, OWNER_AUD:$o.audiences.value.owner, AGENT_AUD:$o.audiences.value.agent, CLIENT_ID:$o.client_id.value, REVISION:env.GITHUB_SHA}
 ' wrangler.json >.env.deploy.json
-run migrate npx wrangler d1 migrations apply business-console --remote --config .env.deploy.json
-run deploy npx wrangler deploy --config .env.deploy.json
+wrangler=node_modules/.bin/wrangler
+WRANGLER_OUTPUT_FILE_PATH="$work/upload.jsonl" run upload "$wrangler" versions upload --tag "$GITHUB_SHA" --config .env.deploy.json
+version=$(jq -ers '[.[] | select(.type == "version-upload")][0].version_id | select(type == "string" and length > 0)' "$work/upload.jsonl")
+if [[ "${APPLY_MIGRATIONS:?}" == true ]]; then
+  run migrate "$wrangler" d1 migrations apply business-console --remote --config .env.deploy.json
+fi
+run deploy "$wrangler" versions deploy "$version@100%" --yes --config .env.deploy.json
+jq '{name, workers_dev, preview_urls, routes, triggers}' .env.deploy.json > "$work/triggers.json"
+run triggers "$wrangler" triggers deploy --config "$work/triggers.json"
 unset CLOUDFLARE_API_TOKEN
 jq -r '"CF-Access-Client-Id: "+.client_id.value,"CF-Access-Client-Secret: "+.client_secret.value' "$work/outputs" > "$work/headers"
 for _ in {1..12}; do

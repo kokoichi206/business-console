@@ -28,6 +28,6 @@
 
 ## 本番への反映
 
-[GitHub Actions](../../.github/workflows/release.yml) が main の検査後に [release.sh](../../scripts/release.sh) を実行します。Terraform の出力から本番 DB の ID を設定し、Wrangler で未適用の SQL を順番に実行した後に Worker を配信します。SQL の適用に失敗した場合は配信に進みません。
+[GitHub Actions](../../.github/workflows/deploy.yml) が main の検査後に [deploy.sh](../../scripts/deploy.sh) を実行します。Terraform の出力から本番 DB の ID を設定し、先に新しい Worker をアップロードします。[差分判定](../../scripts/deploy-changes.sh)で D1 更新を選択した場合は、Wrangler で未適用の SQL を順番に実行します。SQL の適用に失敗した場合はトラフィックを切り替えません。
 
 配信に失敗した場合も適用済みの SQL は残ります。以前の Worker が動作する変更を先に入れ、不要な列の削除は参照をなくした後の別のリリースで行います。適用済みの変更を訂正する場合も新しい SQL を追加します。

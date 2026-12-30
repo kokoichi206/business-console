@@ -1,0 +1,106 @@
+name: ci
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  quality:
+    name: Application and database
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout with migration history
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install Node.js dependencies
+        uses: $/.github/actions/setup-node
+
+      - name: Check migrations
+        run: npm run migrations:check
+        env:
+          MIGRATION_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Run unit and storage tests
+        run: npm test
+
+      - name: Build Web
+        run: npm run build
+
+      - name: Bundle Worker without uploading
+        run: npm run worker:check
+
+  browser:
+    name: Storybook and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Node.js dependencies
+        uses: $/.github/actions/setup-node
+
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium --only-shell
+
+      - name: Build Storybook
+        run: npm run storybook:build
+
+      - name: Test Storybook in Chromium
+        run: npm run storybook:test
+
+      - name: Build Web
+        run: npm run build
+
+      - name: Run end-to-end tests
+        run: npm run e2e
+
+  terraform:
+    uses: $/.github/workflows/ci-terraform.yml
+
+  workflows:
+    permissions:
+      contents: read
+      actions: read
+    uses: $/.github/workflows/ci-github-workflows.yml
+
+  # main の必須チェック名を維持し、検査が失敗・省略された場合も結果を返す。
+  verify:
+    if: ${{ !cancelled() }}
+    needs:
+      - quality
+      - browser
+      - terraform
+      - workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require all checks to pass
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: jq -e 'all(.[]; .result == "success")' <<< "$RESULTS"

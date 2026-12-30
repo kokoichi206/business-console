@@ -14,16 +14,16 @@ npm workspaces でパッケージの公開範囲を管理します。
 
 ## ローカルでの確認
 
-Node.js 24 と Terraform 1.17.2 を使用します。
+Node.js は [.node-version](.node-version)、Terraform は [.tool-versions](.tool-versions) のバージョンを使います。
 
 ```sh
 npm ci
 npm run check
 npm run build
+npm run worker:check
 npx playwright install chromium
 npm run e2e
-terraform -chdir=infra init -backend=false
-terraform -chdir=infra validate
+bash infra/check.sh
 ```
 
 テスト用の認証は tests/local.ts のローカルサーバーに限定しています。本番のエントリーポイントは apps/api/index.ts です。
@@ -72,6 +72,17 @@ jq -c --arg property "$GA_PROPERTY_ID" --arg host "$GAME_HOST" \
 
 毎時 17 分とサイトの「更新」で、各ホストの当日を含む 28 日分のイベント回数を日別に取得します。失敗したサイトでは前回の取得分を保持します。全体と `/sites` で当日・7 日・28 日の表示を選べます。商品選択はクリックごとに計測されます。購入数や人数は集計しません。
 
+## CI と依存関係の更新
+
+[ci.yml](.github/workflows/ci.yml) は main 宛ての PR と配信前に次の検査を並列実行し、すべて成功したときに必須チェック `verify` を通します。PR の再更新時には古い検査を中止します。手動で検査だけ実行する場合は `ci` を選びます。
+
+- アプリと DB は既存のマイグレーション、型、lint、ユニットテスト、Web のビルドと Worker のアップロード前のビルドを検査します。依存関係は `package-lock.json` から `npm ci` でインストールします。
+- ブラウザでは Storybook のビルドと操作テスト、ローカル D1 を使う E2E を実行します。
+- [Terraform CI](.github/workflows/ci-terraform.yml) は `bash infra/check.sh` で再帰的な整形検査、読み取り専用のプロバイダーロックによる初期化、構文検証、Cloudflare の模擬プロバイダーによる認可範囲の検査を実行します。PR には本番の認証情報や state を渡しません。プロバイダー更新時は `terraform -chdir=infra providers lock -platform=darwin_arm64 -platform=linux_amd64` で `.terraform.lock.hcl` を更新します。
+- [ワークフロー CI](.github/workflows/ci-github-workflows.yml) は Action の依存関係、zizmor、ワークフローの記述規約、ShellCheck、配信工程の選択と異常時の停止を検査します。
+
+Action を更新するときは [gh-actions-lock](https://github.com/github/gh-actions-lock) を `gh extension install github/gh-actions-lock --pin v0.4.1` で導入し、リポジトリ直下で `gh actions-lock` を実行します。`uses` の変更と [actions.lock](.github/workflows/actions.lock) のコミット・所有者 ID・リポジトリ ID を一緒にレビューします。`gh actions-lock --verify-local` で網羅性、`gh actions-lock --verify` で参照先との整合性を検査します。リリースタグを持たない共通の lint Action は main を参照し、実行するコミットは同じロックファイルで固定します。
+
 ## デプロイ
 
 初回は非公開の R2 バケット business-console-tfstate を作成します。GitHub の production 環境は main だけに許可し、次の Secrets を設定します。
@@ -80,7 +91,13 @@ jq -c --arg property "$GA_PROPERTY_ID" --arg host "$GAME_HOST" \
 - R2_KEY_ID と R2_SECRET は状態ファイルとロックの読み書きに使います。
 - HOSTNAME_CONSOLE はホスト名、ACCESS_TEAM は Access のチームドメイン、OWNER_EMAIL は本人だけに許可するメールアドレスです。
 
-main の検査後に Terraform を適用し、D1 のマイグレーション、Web と API の配信、未認証時の転送と稼働中のリビジョンの確認を順に行います。削除を含むプランは適用しません。デプロイ後は本人としてログインし、全体と取り込み画面を確認します。
+[deploy.yml](.github/workflows/deploy.yml) は既存 Worker を対象に main への push で動きます。前回成功した同ワークフローのコミットから[差分を判定](scripts/deploy-changes.sh)するため、前回配信に失敗した変更も対象になります。初回と main の手動実行は全工程を選択します。実行中の配信は取り消さず、古いコミットの配信開始を拒否します。
+
+- 文書やテストだけの変更では本番ジョブを実行しません。Web・API だけの変更では Terraform の出力を参照し、plan・apply と D1 の更新を省きます。
+- SQL または npm の依存関係を変更した場合は D1 更新も実行します。インフラや配信設定の変更では全工程を実行します。
+- [配信処理](scripts/deploy.sh) は Terraform の操作別件数だけをサマリーに記録し、削除や置き換えを含むプランを拒否します。新しい Worker をアップロードし、必要な D1 更新の成功後にそのバージョンへ切り替えます。ルートと Cron を反映して、未認証時の転送と稼働中のリビジョンを確認します。
+
+Secrets の変更や実環境のずれを反映する場合は main の `deploy` を手動実行します。配信後は本人としてログインし、全体と取り込み画面を確認します。
 
 ## エージェント
 
