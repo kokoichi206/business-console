@@ -17,9 +17,10 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "exclude": ["**/dist/**"],
+  "exclude": ["**/dist/**", "**/storybook-static/**"],
   "include": [
     "apps",
+    "apps/web/.storybook/**/*",
     "packages",
     "tests",
     "playwright.config.ts",

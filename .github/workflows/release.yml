@@ -35,6 +35,8 @@ jobs:
           MIGRATION_BASE: ${{ github.event.pull_request.base.sha }}
       - run: npm run build
       - run: npx playwright install --with-deps chromium --only-shell
+      - run: npm run storybook:build
+      - run: npm run storybook:test
       - run: npm run e2e
   deploy:
     needs: verify
