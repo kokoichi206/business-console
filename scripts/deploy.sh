@@ -15,19 +15,19 @@ run() {
     exit 1
   fi
 }
-run init terraform -chdir=infra init -input=false -lockfile=readonly
+run init terraform -chdir=infra/terraform init -input=false -lockfile=readonly
 if [[ "${APPLY_INFRA:?}" == true ]]; then
-  run plan terraform -chdir=infra plan -input=false -lock-timeout=5m -out="$work/deploy.tfplan"
-  terraform -chdir=infra show -json "$work/deploy.tfplan" |
+  run plan terraform -chdir=infra/terraform plan -input=false -lock-timeout=5m -out="$work/deploy.tfplan"
+  terraform -chdir=infra/terraform show -json "$work/deploy.tfplan" |
     jq '[.resource_changes[]?.change.actions[]] | group_by(.) | map({key: first, value: length}) | from_entries' > "$work/counts"
   jq -r 'to_entries[] | "- Terraform \(.key) · \(.value)"' "$work/counts" >> "$GITHUB_STEP_SUMMARY"
   if ! jq -e 'has("delete") | not' "$work/counts" >/dev/null; then
     echo "削除または置き換えを伴うため適用を中止しました。" >&2
     exit 1
   fi
-  run apply terraform -chdir=infra apply -input=false -lock-timeout=5m "$work/deploy.tfplan"
+  run apply terraform -chdir=infra/terraform apply -input=false -lock-timeout=5m "$work/deploy.tfplan"
 fi
-terraform -chdir=infra output -json >"$work/outputs"
+terraform -chdir=infra/terraform output -json >"$work/outputs"
 unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY TF_VAR_owner
 jq --slurpfile outputs "$work/outputs" '
   $outputs[0] as $o |

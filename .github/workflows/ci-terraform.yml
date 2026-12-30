@@ -22,4 +22,4 @@ jobs:
         uses: $/.github/actions/setup-terraform
 
       - name: Check formatting, validate and test access policies
-        run: bash infra/check.sh
+        run: bash infra/terraform/check.sh

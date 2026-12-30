@@ -8,7 +8,7 @@ cd "$work"
 git init -q
 git config user.name ci
 git config user.email ci@example.com
-mkdir -p apps/web packages/db/migrations .github/workflows infra
+mkdir -p apps/web packages/db/migrations .github/workflows infra/terraform/tests
 touch apps/web/main.tsx
 git add .
 git commit -qm initial
@@ -21,7 +21,7 @@ expect_changes() {
 }
 
 expect_changes full true true true
-touch README.md
+touch README.md infra/terraform/tests/access.tftest.hcl infra/terraform/check.sh
 git add .
 git commit -qm docs
 expect_changes "$base" false false false
@@ -36,7 +36,7 @@ git commit -qm migration
 git commit -q --allow-empty -m retry
 expect_changes "$base" false true true
 
-for path in infra/main.tf .github/workflows/actions.lock scripts/deploy.sh; do
+for path in infra/terraform/main.tf .github/workflows/actions.lock scripts/deploy.sh; do
   base=$(git rev-parse HEAD)
   mkdir -p "$(dirname "$path")"
   touch "$path"

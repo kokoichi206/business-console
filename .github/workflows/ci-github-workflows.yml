@@ -33,7 +33,7 @@ jobs:
 
       - name: Lint and test deployment scripts
         run: |
-          shellcheck scripts/*.sh infra/check.sh
+          shellcheck scripts/*.sh infra/terraform/check.sh
           bash scripts/test-deploy-changes.sh
           bash scripts/test-deploy.sh
 
