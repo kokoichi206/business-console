@@ -162,12 +162,30 @@ test("比較の時間範囲と流入経路を切り替える", async ({ page }) 
       },
     }),
   );
+  await page.route("**/api/pages", (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: "games",
+          fetched: when,
+          attempted: when,
+          rows: [
+            [game, "level_start", 30, 12, "recent"],
+            [game, "share", 2, 2, "recent"],
+          ],
+        },
+      ],
+    }),
+  );
   await page.goto("/games?window=3");
   const table = page.getByRole("table", { name: "ゲーム別の開始回数" });
   const row = table.locator(".game-entry").filter({ hasText: game });
   const header = table.getByRole("columnheader", { name: "開始回数" });
   await expect(header).toHaveAttribute("aria-sort", "descending");
   await header.getByRole("button").click();
+  const weekly = page.getByRole("table", { name: "パス別の週間比較" });
+  await weekly.getByRole("button", { name: /共有/ }).click();
+  await expect(header).toHaveAttribute("aria-sort", "ascending");
   await expect(table.getByRole("rowheader").first()).toHaveText("/alpha");
   await table.locator(".game-entry").first().locator("td").first().click();
   await expect(page.locator("#game-detail h3")).toHaveText("/alpha");
@@ -182,6 +200,7 @@ test("比較の時間範囲と流入経路を切り替える", async ({ page }) 
   await page.getByRole("button", { name: "6 時間", exact: true }).click();
   await page.reload();
   await expect(row.locator("b")).toHaveText("10");
+  await expect(weekly.getByRole("columnheader").nth(1)).toContainText("共有");
   await expect(header).toHaveAttribute("aria-sort", "ascending");
   const all = table.getByRole("row").filter({ hasText: "全期間" });
   await expect(all.locator("b")).toHaveText("1");
@@ -572,11 +591,21 @@ test("ゲームとサイトで週間の人数と回数を表示し商品別の�
   );
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto("/games");
+  const weekly = page.getByRole("table", { name: "パス別の週間比較" });
+  await expect(weekly).toContainText("前週 10（+6）");
+  await page.getByRole("button", { name: "人数", exact: true }).click();
+  await expect(weekly).toContainText("前週 6（+2）");
+  await weekly.getByRole("button", { name: /\/demo 1 位/ }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("前週 10（+6）");
+  await expect(dialog).toContainText("前週 6（+2）");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.goto("/sites");
   await page.getByLabel("比較するイベント").selectOption("page_view");
   await expect(page.locator("summary")).toContainText("前週 6");
   await page.locator("summary").click();
   await expect(page.locator(".path-list")).toContainText("外部クリック");
-  await page.goto("/sites");
   await page.getByRole("button", { name: "商品別" }).click();
   await page.reload();
   await expect(page.locator(".path-list")).toContainText("商品サンプル");
