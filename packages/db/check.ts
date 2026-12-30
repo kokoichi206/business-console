@@ -63,10 +63,13 @@ if (base) {
     );
   }
 }
-// 既存の 4 本を再適用せずに Drizzle の差分生成を開始する。
+
+const firstJournalMigration = 4;
 assert.deepEqual(
   entries.map((e) => [e.idx, e.tag + ".sql"]),
-  migrations.slice(3).map(({ file }, i) => [i + 4, file]),
+  migrations
+    .slice(firstJournalMigration - 1)
+    .map(({ file }, i) => [i + firstJournalMigration, file]),
 );
 const latest = entries.at(-1);
 assert(latest);

@@ -63,7 +63,6 @@ export function recordGoogleSync(
   attempted: number,
   report: Report | null,
 ) {
-  // 再接続前の取得結果で新しい接続の実績を上書きしない。
   return drizzle(db)
     .update(accounts)
     .set(report ? { attempted, fetched: attempted, report } : { attempted })

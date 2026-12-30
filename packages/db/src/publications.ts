@@ -12,7 +12,6 @@ export async function importPublications(
   posts: Publication[],
 ) {
   const json = JSON.stringify(posts);
-  // 大量の観測値を 1 変数にまとめ、親子の更新を同じ D1 バッチで確定する。
   await binding.batch([
     binding
       .prepare(

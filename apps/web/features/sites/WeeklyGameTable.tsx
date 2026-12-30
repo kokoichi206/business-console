@@ -115,7 +115,6 @@ export function WeeklyGameTable({
     const container = scroll.current;
     const pinnedRows = container?.querySelector("tbody");
     if (!container || !pinnedRows) return;
-    // 固定行が表より高くても末尾までスクロールできるようにする。
     const observer = new ResizeObserver(() => {
       container.style.setProperty(
         "--pinned-height",
