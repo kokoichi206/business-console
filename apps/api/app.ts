@@ -1,3 +1,5 @@
+import { gameIntervalRequest } from "@business-console/contracts/site-events";
+import { gameIntervals } from "./gameIntervals.ts";
 import { loadPages, syncPages } from "./pages.ts";
 import {
   saveLaunch,
@@ -76,6 +78,18 @@ export function createApp(
     c.req.method === "POST" ? writes(c, next) : next(),
   );
   app.route("/api/google", google);
+  app.post("/api/pages/games", async (c) => {
+    const body: unknown = await c.req.json();
+    const parsed = gameIntervalRequest.safeParse(body);
+    const now = Date.now();
+    if (
+      !parsed.success ||
+      (parsed.data.end !== undefined && parsed.data.end > now)
+    )
+      return c.body(null, 400);
+    if (!c.env.ANALYTICS) return c.body(null, 503);
+    return c.json(await gameIntervals(c.env, parsed.data, now));
+  });
   app.post("/api/pages/sync", async (c) => {
     if (!c.env.ANALYTICS) return c.body(null, 503);
     const task = syncPages(c.env);

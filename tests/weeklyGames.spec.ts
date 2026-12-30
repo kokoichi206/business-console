@@ -225,3 +225,17 @@ test("固定行が表より高い場合も最後の未固定行を操作でき�
     page.getByRole("button", { name: "固定 11 行を折りたたむ" }),
   ).toBeVisible();
 });
+
+test("時間比較は本人の同一オリジンからの要求に限る", async ({ request }) => {
+  const query = (Origin: string, token: string, minutes: string) =>
+    request.post("/api/pages/games", {
+      headers: { Origin, "Cf-Access-Jwt-Assertion": token },
+      data: { minutes },
+    });
+  const local = "http://127.0.0.1:8791";
+  expect((await query(local, "agent", "30")).status()).toBe(403);
+  expect((await query("https://example.org", "owner", "30")).status()).toBe(
+    403,
+  );
+  expect((await query(local, "owner", "10")).status()).toBe(400);
+});
