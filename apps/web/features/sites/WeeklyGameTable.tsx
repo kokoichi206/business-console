@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
+import { z } from "zod";
 import type { PageRow } from "@business-console/contracts/site-events";
 import { Choice } from "../../components/Choice.tsx";
 import { formatCount } from "../../formatCount.ts";
@@ -98,7 +99,10 @@ export function WeeklyGameTable({
 }) {
   const [unit, setUnit] = useState("count");
   const [hidden, setHidden] = useState<string[]>([]);
-  const [pins, setPins] = useState<string[]>([]);
+  const [pins, setPins] = useState(() => {
+    const stored = localStorage.getItem("games.pinnedPaths");
+    return stored === null ? [] : z.array(z.string()).parse(JSON.parse(stored));
+  });
   const [collapsed, setCollapsed] = useState(false);
   const [detail, setDetail] = useState<string>();
   const scroll = useRef<HTMLDivElement>(null);
@@ -164,9 +168,11 @@ export function WeeklyGameTable({
               data-pinned={pinned}
               onClick={() => {
                 focusPath.current = path;
-                setPins(
-                  pinned ? pins.filter((p) => p !== path) : [...pins, path],
-                );
+                const next = pinned
+                  ? pins.filter((p) => p !== path)
+                  : [...pins, path];
+                localStorage.setItem("games.pinnedPaths", JSON.stringify(next));
+                setPins(next);
                 setCollapsed(false);
               }}
             >
@@ -206,21 +212,6 @@ export function WeeklyGameTable({
           value={unit}
           onChange={setUnit}
         />
-        <select
-          aria-label="先頭に表示するイベント"
-          value={current.name}
-          onChange={(e) => select(e.target.value, false)}
-        >
-          {groups.map(([group, items]) => (
-            <optgroup key={group} label={group}>
-              {items.map(({ name, label }) => (
-                <option key={name} value={name}>
-                  {label}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
         <div role="group" aria-label="表示する列" className="weekly-groups">
           {groups.map(([group, items]) => {
             if (items.length === 1 && items[0] === current) return null;
@@ -273,7 +264,7 @@ export function WeeklyGameTable({
           <thead>
             <tr>
               <th scope="col">
-                固定・パス<small>全体順位</small>
+                パス<small>複数行を固定</small>
               </th>
               {visible.map(({ name, label, group }, i) => (
                 <th
