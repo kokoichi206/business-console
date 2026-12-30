@@ -31,6 +31,14 @@ export function minuteRange(start: number, stop: number) {
   };
 }
 
+function clockRange(start: number, stop: number, host: object) {
+  const { dateRanges, filter } = minuteRange(start, stop);
+  return {
+    dateRanges,
+    dimensionFilter: { andGroup: { expressions: [host, { filter }] } },
+  };
+}
+
 export async function gameIntervals(
   env: Bindings,
   input: GameIntervalRequest,
@@ -53,33 +61,46 @@ export async function gameIntervals(
       },
     },
   };
-  const recent = latestEvent.parse(
-    await run({
-      dateRanges: [{ startDate: dateKey(now - day), endDate: dateKey(now) }],
-      dimensions: [{ name: "dateHourMinute" }],
-      metrics: [{ name: "eventCount" }],
-      dimensionFilter: host,
-      orderBys: [
-        { dimension: { dimensionName: "dateHourMinute" }, desc: true },
-      ],
-      limit: "1",
-    }),
-  );
-  const stamp = recent.rows?.[0]?.dimensionValues[0].value;
-  if (!stamp) return null;
-  const latest = Date.parse(
-    stamp.replace(/^(....)(..)(..)(..)(..)$/, "$1-$2-$3T$4:$5:00+09:00"),
-  );
+  const daily = input.minutes === "1440";
+  let latest = now;
+  if (!daily) {
+    const recent = latestEvent.parse(
+      await run({
+        dateRanges: [{ startDate: dateKey(now - day), endDate: dateKey(now) }],
+        dimensions: [{ name: "dateHourMinute" }],
+        metrics: [{ name: "eventCount" }],
+        dimensionFilter: host,
+        orderBys: [
+          { dimension: { dimensionName: "dateHourMinute" }, desc: true },
+        ],
+        limit: "1",
+      }),
+    );
+    const stamp = recent.rows?.[0]?.dimensionValues[0].value;
+    if (!stamp) return null;
+    latest = Date.parse(
+      stamp.replace(/^(....)(..)(..)(..)(..)$/, "$1-$2-$3T$4:$5:00+09:00"),
+    );
+  }
   const duration = Number(input.minutes) * 60000;
-  const end = input.end ?? Math.floor(latest / duration) * duration;
+  const end =
+    input.end ??
+    (daily
+      ? Date.parse(dateKey(now) + "T00:00:00+09:00")
+      : Math.floor(latest / duration) * duration);
   async function period(side: "recent" | "previous", stop: number) {
-    const { dateRanges, filter } = minuteRange(stop - duration, stop);
+    const date = dateKey(stop - duration);
+    const periodRange = daily
+      ? {
+          dateRanges: [{ startDate: date, endDate: date }],
+          dimensionFilter: host,
+        }
+      : clockRange(stop - duration, stop, host);
     return parsePages(
       await run({
-        dateRanges,
+        ...periodRange,
         dimensions: [{ name: "pagePath" }, { name: "eventName" }],
         metrics: [{ name: "eventCount" }, { name: "totalUsers" }],
-        dimensionFilter: { andGroup: { expressions: [host, { filter }] } },
         limit: "10000",
       }),
       false,

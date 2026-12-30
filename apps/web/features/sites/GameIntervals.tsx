@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { jst } from "@business-console/contracts/analytics";
+import { jst, dateKey, day } from "@business-console/contracts/analytics";
 import {
   gameIntervalReport,
   type GameInterval,
@@ -13,6 +13,7 @@ function time(at: number) {
 }
 
 function range(start: number, end: number) {
+  if (end - start === day) return dateKey(start);
   return (
     time(start) +
     "〜" +
@@ -62,7 +63,8 @@ export function GameIntervals({
           <div>
             <strong>{range(report.end - duration, report.end)}</strong>
             <small>
-              前区間 {range(report.end - 2 * duration, report.end - duration)}
+              {minutes === "1440" ? "前日" : "前区間"}{" "}
+              {range(report.end - 2 * duration, report.end - duration)}
             </small>
           </div>
         )}
@@ -108,7 +110,8 @@ export function GameIntervals({
       {report && (
         <>
           <p className="interval-latest">
-            GA4 の最新イベント {time(report.latest)}（日本時間） · 暫定値
+            {minutes === "1440" ? "取得時刻" : "GA4 の最新イベント"}{" "}
+            {time(report.latest)}（日本時間） · 暫定値
           </p>
           <GameEventTable rows={report.rows} interval={minutes} {...order} />
         </>
