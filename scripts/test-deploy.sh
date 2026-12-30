@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+mkdir -p node_modules/.bin
+cp "$root/wrangler.json" .
+
+# 外部サービスを呼ばず、配信スクリプト自身の停止位置と切り替え先を検証する。
+cat > terraform <<'SH'
+#!/usr/bin/env bash
+echo "$2" >> steps
+case "$2" in
+  show) echo "{\"resource_changes\":[{\"change\":{\"actions\":$ACTIONS}}]}" ;;
+  output) echo '{"database":{"value":"mock"}}' ;;
+esac
+SH
+cat > node_modules/.bin/wrangler <<'SH'
+#!/usr/bin/env bash
+set -eu
+case "$1 $2" in
+  'versions upload')
+    echo upload >> steps
+    echo '{"type":"version-upload","version_id":"new-worker"}' > "$WRANGLER_OUTPUT_FILE_PATH"
+    ;;
+  'd1 migrations')
+    echo migrate >> steps
+    [[ "$FAIL_MIGRATION" == false ]]
+    ;;
+  'versions deploy') echo "$3" >> steps ;;
+  'triggers deploy') echo triggers >> steps ;;
+  *) exit 1 ;;
+esac
+SH
+cat > curl <<'SH'
+#!/usr/bin/env bash
+case "$*" in
+  */agent/status) echo '{"revision":"tested"}' ;;
+  *) echo 302 ;;
+esac
+SH
+chmod +x terraform node_modules/.bin/wrangler curl
+export PATH="$work:$PATH"
+export CLOUDFLARE_API_TOKEN=test CLOUDFLARE_ACCOUNT_ID=test TF_VAR_owner=test
+export TF_VAR_hostname=example.com ACCESS_TEAM=test AWS_ACCESS_KEY_ID=test AWS_SECRET_ACCESS_KEY=test
+export GITHUB_SHA=tested GITHUB_STEP_SUMMARY="$work/summary"
+
+expect_deploy() {
+  local status=0
+  : > steps
+  bash "$root/scripts/deploy.sh" || status=$?
+  test "$status" = "$1"
+  test ! -e .env.deploy.json
+  diff -u <(echo "$2") <(paste -sd ' ' steps)
+}
+
+export APPLY_INFRA=true APPLY_MIGRATIONS=true FAIL_MIGRATION=false
+export ACTIONS='["delete","create"]'
+expect_deploy 1 'init plan show'
+export ACTIONS='["update"]'
+FAIL_MIGRATION=true expect_deploy 1 'init plan show apply output upload migrate'
+expect_deploy 0 'init plan show apply output upload migrate new-worker@100% triggers'
+APPLY_INFRA=false APPLY_MIGRATIONS=false expect_deploy 0 'init output upload new-worker@100% triggers'

@@ -1,0 +1,14 @@
+name: Set up Node.js
+description: 指定した Node.js でロックファイルから依存関係をインストールする
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v7.2.0
+      with:
+        node-version-file: .node-version
+        package-manager-cache: false
+
+    - name: Install dependencies
+      shell: bash
+      run: npm ci

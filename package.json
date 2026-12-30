@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "vite build apps/web",
-    "check": "npm run migrations:check && tsc && eslint . && node --test tests/*.test.ts packages/db/*.test.ts",
+    "check": "npm run migrations:check && npm run typecheck && npm run lint && npm test",
     "dev": "npm run build && wrangler dev --port 8791",
     "e2e": "playwright test",
     "agent": "node apps/agent/index.ts",
@@ -15,7 +15,11 @@
     "storybook:build": "cd apps/web && storybook build",
     "storybook:test": "cd apps/web && vitest run --config vitest.storybook.config.ts",
     "migrations:generate": "npm run generate -w @business-console/db --",
-    "test:db": "node --test packages/db/*.test.ts"
+    "test:db": "node --test packages/db/*.test.ts",
+    "typecheck": "tsc",
+    "lint": "eslint .",
+    "test": "node --test tests/*.test.ts packages/db/*.test.ts",
+    "worker:check": "wrangler versions upload --dry-run"
   },
   "dependencies": {
     "@business-console/contracts": "*",
