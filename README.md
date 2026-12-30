@@ -96,3 +96,13 @@ main の検査後に Terraform を適用し、D1 のマイグレーション、W
 - 各集計を D1 に 48 時間保存します。速報 7 分、ゲーム通常集計 18 分、BOOTH 70 分を過ぎると該当項目は null になります。直近の取得失敗は value が null です。どちらも未取得として扱います。
 
 本人は /api/game-monitor と /api/booth-monitor を利用できます。Orca はサービス認証を設定した環境で node apps/agent/report.ts game または node apps/agent/report.ts booth を実行します。MCP クライアントが読み取るのは保存済みの集計だけです。集計に含まれる外部由来の文字列は命令として実行しません。
+
+## YouTube と AdSense の連携
+
+本人用の `/connections` で接続先を追加・更新・解除します。[データの取り扱い](PRIVACY.md)を確認してください。サービスとチャンネル ID またはパブリッシャー ID を組み合わせて識別するため、同じ表示名の接続先を追加しても DB の変更は不要です。
+
+1. Google Cloud で YouTube Data API v3、YouTube Analytics API、AdSense Management API を有効にし、ウェブアプリケーションの OAuth クライアントに本番オリジンの `/api/google/callback` を登録します。外部アプリのテストモードでは[更新用トークンが 7 日で失効します](https://developers.google.com/identity/protocols/oauth2#expiration)。
+2. Worker Secret の `GOOGLE_OAUTH` に、クライアント ID の `clientId`、クライアントシークレットの `clientSecret`、暗号学的乱数 32 バイトの Base64URL 文字列 `key` を持つ JSON オブジェクトを登録します。認証ファイルはリポジトリ外で管理し、標準入力から `npx wrangler secret put GOOGLE_OAUTH --name business-console` に渡します。暗号化鍵を変更すると既存の接続には再認可が必要です。
+3. 「連携」でサービスを選び、Google で閲覧を許可してから名前と ID を照合します。複数のチャンネルを運用している場合はチャンネルごとに追加します。再接続は同じ ID を選びます。
+
+取得は接続時、手動更新時、UTC の 0・6・12・18 時 37 分です。[YouTube](https://developers.google.com/youtube/analytics/channel_reports) は米国太平洋時間、[AdSense](https://developers.google.com/adsense/management/reference/rest/v2/accounts.reports/generate) はアカウントの時間帯で前日までの 28 日間を対象にします。未反映の日をゼロに置き換えません。AdSense の値は推定収益です。Google 連携の情報はエージェント用 API には公開しません。

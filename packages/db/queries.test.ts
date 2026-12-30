@@ -1,3 +1,4 @@
+import type { Account } from "@business-console/contracts/google";
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -241,7 +242,7 @@ void test("複数の接続を分離し更新の逆転や再接続前の書き戻
     id: "one",
     name: "同名",
     zone: "America/Los_Angeles",
-  } satisfies import("@business-console/contracts/google").Account;
+  } satisfies Account;
   const b = { ...a, id: "two" };
   await repo.connectGoogle(db, a, "first");
   await repo.connectGoogle(db, b, "second");
