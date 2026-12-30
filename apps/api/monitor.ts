@@ -1,3 +1,8 @@
+import {
+  storeSample,
+  recentSample,
+  type SampleKind as Kind,
+} from "@business-console/db";
 import { z } from "zod";
 import type { Bindings } from "./app.ts";
 import { access, connection, post, metadata, cell } from "./analytics.ts";
@@ -286,7 +291,7 @@ async function booth(c: Config, shop: Monitor["booth"], endDate: string) {
   );
   return boothSummary(result, shop, endDate);
 }
-type Kind = "live" | "bite" | "booth";
+
 function scope(c: Config, settings: Monitor, kind: Kind) {
   const shop = settings.booth;
   return kind === "booth"
@@ -298,10 +303,6 @@ export async function sample(env: Bindings, kind: Kind) {
   if (!c.monitor) return;
   const now = Date.now(),
     key = scope(c, c.monitor, kind);
-  const save = (payload: string | null) =>
-    env.DB.prepare(
-      "INSERT INTO monitor_samples(scope,kind,observed,payload) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
-    ).bind(key, kind, now, payload);
   let payload: string | null = null;
   try {
     const result =
@@ -312,12 +313,11 @@ export async function sample(env: Bindings, kind: Kind) {
           : await booth(c, c.monitor.booth, dateKey(now));
     payload = JSON.stringify(result);
   } finally {
-    await env.DB.batch([
-      save(payload),
-      env.DB.prepare(
-        "DELETE FROM monitor_samples WHERE scope=? AND kind=? AND observed<?",
-      ).bind(key, kind, now - 48 * hour),
-    ]);
+    await storeSample(
+      env.DB,
+      { scope: key, kind, observed: now, payload },
+      now - 48 * hour,
+    );
   }
 }
 export async function recent(env: Bindings, kind: Kind) {
@@ -325,11 +325,12 @@ export async function recent(env: Bindings, kind: Kind) {
   const c = connection(env);
   if (!c.monitor) return null;
   const minutes = { live: 7, bite: 18, booth: 70 }[kind];
-  const row = await env.DB.prepare(
-    "SELECT observed,payload FROM monitor_samples WHERE scope=? AND kind=? AND observed>=? ORDER BY observed DESC LIMIT 1",
-  )
-    .bind(scope(c, c.monitor, kind), kind, Date.now() - minutes * 60000)
-    .first<{ observed: number; payload: string | null }>();
+  const row = await recentSample(
+    env.DB,
+    scope(c, c.monitor, kind),
+    kind,
+    Date.now() - minutes * 60000,
+  );
   if (!row) return null;
   const value: unknown = row.payload === null ? null : JSON.parse(row.payload);
   return {
