@@ -1,16 +1,21 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
-import type { PageRow } from "@business-console/contracts/site-events";
+import type {
+  GameInterval,
+  PageRow,
+} from "@business-console/contracts/site-events";
 import { Choice } from "../../components/Choice.tsx";
 import { formatCount } from "../../formatCount.ts";
 import { compareRows, type Periods } from "./compareRows.ts";
 import { eventColumns, rankPaths, type EventColumn } from "./weeklyGames.ts";
 import "./weeklyGames.css";
 
-function WeekValue({
+function EventValue({
   pair,
   metric,
+  previousLabel,
 }: {
+  previousLabel: string;
   pair: Periods | undefined;
   metric: 2 | 3;
 }) {
@@ -22,7 +27,7 @@ function WeekValue({
     <td>
       <b>{now === undefined ? "—" : formatCount(now)}</b>
       <small>
-        前週 {before === undefined ? "—" : formatCount(before)}
+        {previousLabel} {before === undefined ? "—" : formatCount(before)}
         {delta !== undefined && (
           <span>
             （{delta > 0 ? "+" : ""}
@@ -35,11 +40,15 @@ function WeekValue({
 }
 
 function PathDetail({
+  previousLabel,
+  comparisonSuffix,
   path,
   events,
   columns,
   close,
 }: {
+  comparisonSuffix: string;
+  previousLabel: string;
   path: string;
   events: Map<string, Periods>;
   columns: EventColumn[];
@@ -60,44 +69,69 @@ function PathDetail({
         <h3 id="path-name">{path}</h3>
         <button onClick={() => dialog.current?.close()}>閉じる</button>
       </div>
-      <table aria-label="イベント別の週間比較">
-        <thead>
-          <tr>
-            <th scope="col">イベント</th>
-            <th scope="col">回数</th>
-            <th scope="col">人数</th>
-          </tr>
-        </thead>
-        <tbody>
-          {columns
-            .filter((c) => events.has(c.name))
-            .map(({ name, label }) => (
-              <tr key={name}>
-                <th scope="row" title={name}>
-                  {label}
-                </th>
-                <WeekValue pair={events.get(name)} metric={2} />
-                <WeekValue pair={events.get(name)} metric={3} />
-              </tr>
-            ))}
-        </tbody>
-      </table>
+      {events.size === 0 ? (
+        <p>この期間の記録はありません。</p>
+      ) : (
+        <table aria-label={"イベント別の" + comparisonSuffix}>
+          <thead>
+            <tr>
+              <th scope="col">イベント</th>
+              <th scope="col">回数</th>
+              <th scope="col">人数</th>
+            </tr>
+          </thead>
+          <tbody>
+            {columns
+              .filter((c) => events.has(c.name))
+              .map(({ name, label }) => (
+                <tr key={name}>
+                  <th scope="row" title={name}>
+                    {label}
+                  </th>
+                  <EventValue
+                    previousLabel={previousLabel}
+                    pair={events.get(name)}
+                    metric={2}
+                  />
+                  <EventValue
+                    previousLabel={previousLabel}
+                    pair={events.get(name)}
+                    metric={3}
+                  />
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      )}
     </dialog>
   );
 }
 
-export function WeeklyGameTable({
-  rows,
-  requested,
-  ascending,
-  select,
-}: {
-  rows: PageRow[];
+export type EventOrder = {
   requested: string | null;
   ascending: boolean;
   select: (name: string, ascending: boolean) => void;
+};
+
+export function GameEventTable({
+  rows,
+  interval,
+  requested,
+  ascending,
+  select,
+}: EventOrder & {
+  rows: PageRow[];
+  interval: GameInterval | "week";
 }) {
+  const previousLabel = interval === "week" ? "前週" : "前区間";
+  const comparison = {
+    week: "週間比較",
+    "30": "30 分比較",
+    "60": "1 時間比較",
+  }[interval];
+  const comparisonSuffix = interval === "week" ? comparison : " " + comparison;
   const [unit, setUnit] = useState("count");
+  const [showColumns, setShowColumns] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
   const [pins, setPins] = useState(() => {
     const stored = localStorage.getItem("games.pinnedPaths");
@@ -148,6 +182,7 @@ export function WeeklyGameTable({
     ...columns.filter((c) => c !== current && !hidden.includes(c.group)),
   ];
   const paths = compareRows(rows);
+  for (const path of pins) if (!paths.has(path)) paths.set(path, new Map());
   const metric = unit === "count" ? 2 : 3;
   const { fixed, rest } = rankPaths(
     paths,
@@ -189,7 +224,12 @@ export function WeeklyGameTable({
           </div>
         </th>
         {visible.map(({ name }) => (
-          <WeekValue key={name} pair={events.get(name)} metric={metric} />
+          <EventValue
+            previousLabel={previousLabel}
+            key={name}
+            pair={events.get(name)}
+            metric={metric}
+          />
         ))}
       </tr>
     ));
@@ -204,7 +244,7 @@ export function WeeklyGameTable({
       )}
       <div className="weekly-controls">
         <Choice
-          name="週間比較の単位"
+          name={comparison + "の単位"}
           choices={[
             ["count", "回数"],
             ["users", "人数"],
@@ -212,6 +252,25 @@ export function WeeklyGameTable({
           value={unit}
           onChange={setUnit}
         />
+        {columns.length > 1 && (
+          <button
+            aria-expanded={showColumns}
+            onClick={() => setShowColumns(!showColumns)}
+          >
+            表示列{hidden.length > 0 ? "（一部非表示）" : ""}
+          </button>
+        )}
+        {fixed.length > 0 && (
+          <button
+            className="toggle-pins"
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            固定 {fixed.length} 行を{collapsed ? "表示" : "折りたたむ"}
+          </button>
+        )}
+      </div>
+      {columns.length > 1 && showColumns && (
         <div role="group" aria-label="表示する列" className="weekly-groups">
           {groups.map(([group, items]) => {
             if (items.length === 1 && items[0] === current) return null;
@@ -234,21 +293,7 @@ export function WeeklyGameTable({
             );
           })}
         </div>
-      </div>
-      <div className="line weekly-order">
-        <span role="status">
-          「{current.label}」の{metric === 2 ? "回数" : "人数"}を
-          {ascending ? "昇順" : "降順"}で表示
-        </span>
-        {fixed.length > 0 && (
-          <button
-            aria-expanded={!collapsed}
-            onClick={() => setCollapsed(!collapsed)}
-          >
-            固定 {fixed.length} 行を{collapsed ? "表示" : "折りたたむ"}
-          </button>
-        )}
-      </div>
+      )}
       <div
         ref={scroll}
         onFocus={({ target }) => {
@@ -258,9 +303,9 @@ export function WeeklyGameTable({
         className="weekly-scroll"
         tabIndex={0}
         role="region"
-        aria-label="週間比較のスクロール領域"
+        aria-label={comparison + "のスクロール領域"}
       >
-        <table aria-label="パス別の週間比較">
+        <table aria-label={"パス別の" + comparisonSuffix}>
           <thead>
             <tr>
               <th scope="col">
@@ -301,10 +346,12 @@ export function WeeklyGameTable({
         </table>
       </div>
       <p>
-        直近の値の下に前週の値と増減を表示します。「—」は集計行なしです。選択中の列は常に表示します。パスを開くと回数と人数を確認できます。人数は各週のパス・イベントごとのユーザー数です。
+        「—」は集計行なし。人数は期間内にそのパスでイベントを起こしたユーザー数です。
       </p>
       {detail && events && (
         <PathDetail
+          comparisonSuffix={comparisonSuffix}
+          previousLabel={previousLabel}
           path={detail}
           events={events}
           columns={columns}

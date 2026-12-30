@@ -4,7 +4,8 @@ import {
   pageReports,
   type PageReport,
 } from "@business-console/contracts/site-events";
-import { WeeklyGameTable } from "./WeeklyGameTable.tsx";
+import { GameEventTable, type EventOrder } from "./GameEventTable.tsx";
+import { GameIntervals } from "./GameIntervals.tsx";
 import { compareRows, type Periods } from "./compareRows.ts";
 import { Choice } from "../../components/Choice.tsx";
 import { RefreshButton } from "../../components/RefreshButton.tsx";
@@ -126,6 +127,17 @@ function SiteBreakdown({
   );
 }
 
+function eventOrder({ query, filter }: Controls): EventOrder {
+  return {
+    requested: query.get("gamesEvent"),
+    ascending: query.get("gamesOrder") === "asc",
+    select: (name, ascending) =>
+      filter("gamesEvent", name, {
+        gamesOrder: ascending ? "asc" : null,
+      }),
+  };
+}
+
 function Breakdown({
   report,
   query,
@@ -150,15 +162,10 @@ function Breakdown({
             {jst(fetched).replace("T", " ")} 取得（日本時間）
           </p>
           {id === "games" ? (
-            <WeeklyGameTable
+            <GameEventTable
+              interval="week"
               rows={rows ?? []}
-              requested={query.get("gamesEvent")}
-              ascending={query.get("gamesOrder") === "asc"}
-              select={(name, ascending) =>
-                filter("gamesEvent", name, {
-                  gamesOrder: ascending ? "asc" : null,
-                })
-              }
+              {...eventOrder({ query, filter })}
             />
           ) : (
             <SiteBreakdown {...{ report, query, filter }} />
@@ -209,15 +216,32 @@ export function PageComparison({
   const report =
     choices?.find((r) => r.id === query.get("site")) ?? choices?.[0];
   if (!report && !failed) return null;
+  const choice = query.get("gamesInterval");
+  const interval = choice === "60" || choice === "week" ? choice : "30";
+  const hourly = games && interval !== "week";
   return (
     <section className="insights">
       <div className="line">
-        <h2>{games ? "ゲーム別の行動" : "ページと商品別の行動"} · 週間比較</h2>
-        <RefreshButton
-          busy={busy}
-          target="週間比較"
-          onClick={() => void sync()}
-        />
+        <h2>{games ? "ゲーム別の行動" : "ページと商品別の行動 · 週間比較"}</h2>
+        {games && (
+          <Choice
+            name="行動の比較期間"
+            choices={[
+              ["30", "30 分"],
+              ["60", "1 時間"],
+              ["week", "週間"],
+            ]}
+            value={interval}
+            onChange={(value) => filter("gamesInterval", value)}
+          />
+        )}
+        {!hourly && (
+          <RefreshButton
+            busy={busy}
+            target="週間比較"
+            onClick={() => void sync()}
+          />
+        )}
       </div>
       {failed && <p role="alert">週間比較の一部を取得できませんでした。</p>}
       {choices && report && (
@@ -232,7 +256,15 @@ export function PageComparison({
               />
             </div>
           )}
-          <Breakdown key={report.id} {...{ report, query, filter }} />
+          {hourly ? (
+            <GameIntervals
+              key={interval}
+              minutes={interval}
+              order={eventOrder({ query, filter })}
+            />
+          ) : (
+            <Breakdown key={report.id} {...{ report, query, filter }} />
+          )}
         </>
       )}
     </section>
