@@ -1,0 +1,78 @@
+.game-trends {
+  margin-top: 20px;
+  scroll-margin-top: 12px;
+}
+.game-trends h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.game-trends .line span,
+.game-trends small,
+.trend-plot {
+  color: var(--hint);
+}
+.trend-cursor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  margin-top: 8px;
+}
+.trend-cursor input {
+  width: 100%;
+  margin: 0;
+  min-height: 32px;
+  accent-color: var(--action);
+}
+.game-trends figure {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  margin: 10px 0;
+}
+.game-trends figure:nth-of-type(even) {
+  --series: light-dark(#4054a1, #acbaff);
+}
+.game-trends figcaption {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.game-trends figcaption span {
+  margin-right: auto;
+  font-size: 16px;
+}
+.game-trends figcaption b {
+  font-size: 19px;
+  color: var(--series, var(--action));
+}
+.trend-plot {
+  display: grid;
+  grid-template-columns: minmax(3.5em, auto) 1fr;
+  gap: 0 10px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.trend-axis,
+.trend-ticks {
+  display: flex;
+  justify-content: space-between;
+}
+.trend-axis {
+  flex-direction: column;
+  text-align: right;
+}
+.trend-ticks {
+  grid-column: 2;
+}
+.trend-plot svg {
+  cursor: crosshair;
+  touch-action: pan-y;
+  height: 110px;
+  overflow: visible;
+  color: var(--series, var(--action));
+  min-width: 0;
+}
+.trend-plot :is(path, line) {
+  vector-effect: non-scaling-stroke;
+}

@@ -1,4 +1,4 @@
-import { hour } from "./analytics.ts";
+import { day, hour } from "./analytics.ts";
 import { z } from "zod";
 export const siteIds = ["blog", "shop"] as const;
 export type SiteId = (typeof siteIds)[number];
@@ -58,3 +58,27 @@ export const gameIntervalReport = z.object({
   rows: pageRow.array(),
 });
 export type GameIntervalReport = z.infer<typeof gameIntervalReport>;
+
+export const trendIntervals = gameInterval.or(z.literal("week"));
+export type TrendInterval = z.infer<typeof trendIntervals>;
+export const trendBins = { "30": 24, "60": 24, "1440": 14, week: 8 };
+export function intervalLength(interval: TrendInterval) {
+  return interval === "week" ? 7 * day : Number(interval) * 60000;
+}
+export const gameTrendRequest = z
+  .object({
+    interval: trendIntervals,
+    end: z.int().positive(),
+    event: z.string().min(1),
+  })
+  .refine(
+    ({ interval, end }) =>
+      (end + 9 * hour) % Math.min(day, intervalLength(interval)) === 0,
+  );
+export type GameTrendRequest = z.infer<typeof gameTrendRequest>;
+export const gameTrendHistory = z.array(
+  z.array(
+    z.tuple([z.string().min(1), z.int().nonnegative(), z.int().nonnegative()]),
+  ),
+);
+export type GameTrendHistory = z.infer<typeof gameTrendHistory>;

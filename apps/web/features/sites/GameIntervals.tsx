@@ -113,7 +113,12 @@ export function GameIntervals({
             {minutes === "1440" ? "取得時刻" : "GA4 の最新イベント"}{" "}
             {time(report.latest)}（日本時間） · 暫定値
           </p>
-          <GameEventTable rows={report.rows} interval={minutes} {...order} />
+          <GameEventTable
+            end={report.end}
+            rows={report.rows}
+            interval={minutes}
+            {...order}
+          />
         </>
       )}
     </>
