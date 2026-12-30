@@ -1,4 +1,8 @@
-import { gameIntervalRequest } from "@business-console/contracts/site-events";
+import {
+  gameIntervalRequest,
+  gameTrendRequest,
+  trendBins,
+} from "@business-console/contracts/site-events";
 import { expect, test, type Page } from "@playwright/test";
 
 const fetched = Date.parse("2026-12-30T12:00:00+09:00");
@@ -27,6 +31,20 @@ const rows = [
 ];
 
 test.beforeEach(async ({ page }) => {
+  await page.route("**/api/pages/games/trend", (route) => {
+    const input = gameTrendRequest.parse(route.request().postDataJSON());
+    const size = trendBins[input.interval] - 2;
+    return route.fulfill({
+      json: Array.from({ length: size }, (_, i) =>
+        i === 3
+          ? []
+          : [
+              ["/a", input.event === "level_end" ? 8 : i + 1, 1],
+              ["/b", i === 0 ? 0 : 5, 0],
+            ],
+      ),
+    });
+  });
   await page.route("**/api/pages/games", (route) => {
     const input = gameIntervalRequest.parse(route.request().postDataJSON());
     return route.fulfill({
@@ -279,6 +297,20 @@ test("時間比較の取得に失敗しても前回の期間と値を保つ", as
   await expect(
     page.getByText("12/30 11:30〜12:00", { exact: true }),
   ).toBeVisible();
+  await page.route("**/api/pages/games/trend", (route) => {
+    const input = gameTrendRequest.parse(route.request().postDataJSON());
+    const size = trendBins[input.interval] - 2;
+    return route.fulfill({
+      json: Array.from({ length: size }, (_, i) =>
+        i === 3
+          ? []
+          : [
+              ["/a", input.event === "level_end" ? 8 : i + 1, 1],
+              ["/b", i === 0 ? 0 : 5, 0],
+            ],
+      ),
+    });
+  });
   await page.route("**/api/pages/games", (route) =>
     route.fulfill({ status: 502 }),
   );
@@ -319,13 +351,17 @@ test("日別を日本時間の昨日で開き前日と比較して前後に移�
   const table = page.getByRole("table", { name: "パス別の日別比較" });
   await expect(table.getByRole("rowheader").first()).toContainText("/b");
   await expect(table).toContainText("前日 12（-2）");
-  await expect(page.getByText("2026-12-29", { exact: true })).toBeVisible();
+  await expect(
+    page.locator(".interval-nav").getByText("2026-12-29", { exact: true }),
+  ).toBeVisible();
   await expect(page.getByText("前日 2026-12-28")).toBeVisible();
   await expect(page.getByRole("button", { name: "次へ" })).toBeDisabled();
   await page.getByRole("button", { name: "前へ" }).click();
   await expect(page.getByText("前日 2026-12-27")).toBeVisible();
   await page.getByRole("button", { name: "最新へ" }).click();
-  await expect(page.getByText("2026-12-29", { exact: true })).toBeVisible();
+  await expect(
+    page.locator(".interval-nav").getByText("2026-12-29", { exact: true }),
+  ).toBeVisible();
   await page.reload();
   await expect(table).toBeVisible();
   await expectNoOverflow(page);
@@ -341,3 +377,81 @@ async function expectNoOverflow(page: Page) {
   });
   expect(documentWidth.content).toBeLessThanOrEqual(documentWidth.available);
 }
+
+test("固定した順に同じ区間で推移を読みイベントと粒度を切り替える", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 780 });
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/games/trend"))
+      requests.push(gameTrendRequest.parse(request.postDataJSON()).event);
+  });
+  await page.goto("/games?gamesEvent=level_start");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await expect(button("/a を固定")).toBeVisible();
+  expect(requests).toHaveLength(0);
+  await button("/b を固定").click();
+  await button("/a を固定").click();
+  await button("推移を見る").click();
+  const region = page.getByRole("region", { name: "固定したゲームの推移" });
+  const charts = region.getByRole("figure");
+  const cursor = region.getByRole("slider");
+  await expect(charts).toHaveCount(2);
+  await expect(charts.first()).toContainText("/b");
+  await expect(charts.first()).toContainText("0 回");
+  await expect(charts.last()).toContainText("10 回");
+  await expect(charts.last()).toContainText("前区間比 -2");
+  await expect(region).toContainText("30 分ごと・12 時間");
+  await expect(cursor).toHaveAttribute("max", "23");
+  await cursor.press("ArrowLeft");
+  await expect(charts.first().locator("b")).toHaveText("—");
+  await expect(charts.last().locator("b")).toHaveText("12 回");
+  await cursor.press("ArrowLeft");
+  await expect(charts.first().locator("b")).toHaveText("5 回");
+  await expect(charts.last().locator("b")).toHaveText("22 回");
+  await button("人数").click();
+  await expect(charts.last().locator("b")).toHaveText("1 人");
+  await expect(charts.first().locator("b")).toHaveText("0 人");
+  expect(requests).toEqual(["level_start"]);
+  await button("回数").click();
+  await page
+    .getByRole("columnheader", { name: /終了/ })
+    .getByRole("button")
+    .click();
+  await expect(region).toContainText("終了の回数の推移");
+  await cursor.press("Home");
+  await expect(charts.last().locator("b")).toHaveText("8 回");
+  expect(requests).toEqual(["level_start", "level_end"]);
+  for (const [name, span, max] of [
+    ["1 時間", "1 時間ごと・24 時間", "23"],
+    ["日別", "日別・14 日間", "13"],
+    ["週間", "週別・8 週間", "7"],
+  ] as const) {
+    await button(name).click();
+    await expect(region).toContainText(span);
+    await expect(cursor).toHaveAttribute("max", max);
+    await expect(charts.first()).toContainText("/b");
+    await expectNoOverflow(page);
+  }
+  await button("/b の固定を解除").click();
+  await button("/a の固定を解除").click();
+  await expect(region).toHaveCount(0);
+});
+
+test("推移の取得失敗時は表を残してグラフだけ再取得する", async ({ page }) => {
+  await page.route(
+    "**/api/pages/games/trend",
+    (route) => route.fulfill({ status: 502 }),
+    { times: 1 },
+  );
+  await page.goto("/games");
+  await page.getByRole("button", { name: "/a を固定" }).click();
+  await expect(page.getByText("推移を取得できませんでした。")).toBeVisible();
+  await expect(
+    page.getByRole("table", { name: "パス別の 30 分比較" }),
+  ).toContainText("前区間 12");
+  await page.getByRole("button", { name: "推移を再取得" }).click();
+  await expect(page.getByRole("img", { name: /開始の推移/ })).toBeVisible();
+});

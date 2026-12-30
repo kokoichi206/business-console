@@ -8,6 +8,7 @@ import { Choice } from "../../components/Choice.tsx";
 import { formatCount } from "../../formatCount.ts";
 import { compareRows, type Periods } from "./compareRows.ts";
 import { eventColumns, rankPaths, type EventColumn } from "./weeklyGames.ts";
+import { GameTrendPanel } from "./GameTrends.tsx";
 import "./weeklyGames.css";
 
 function EventValue({
@@ -115,12 +116,14 @@ export type EventOrder = {
 
 export function GameEventTable({
   rows,
+  end,
   interval,
   requested,
   ascending,
   select,
 }: EventOrder & {
   rows: PageRow[];
+  end: number;
   interval: GameInterval | "week";
 }) {
   const previousLabel =
@@ -142,6 +145,7 @@ export function GameEventTable({
   });
   const [collapsed, setCollapsed] = useState(false);
   const [detail, setDetail] = useState<string>();
+  const trendRegion = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
   const pinPrefix = useId();
   const focusPath = useRef<string>(undefined);
@@ -265,6 +269,16 @@ export function GameEventTable({
         )}
         {fixed.length > 0 && (
           <button
+            onClick={() => {
+              trendRegion.current?.focus({ preventScroll: true });
+              trendRegion.current?.scrollIntoView({ block: "start" });
+            }}
+          >
+            推移を見る
+          </button>
+        )}
+        {fixed.length > 0 && (
+          <button
             className="toggle-pins"
             aria-expanded={!collapsed}
             onClick={() => setCollapsed(!collapsed)}
@@ -312,7 +326,7 @@ export function GameEventTable({
           <thead>
             <tr>
               <th scope="col">
-                パス<small>複数行を固定</small>
+                パス<small>固定して推移を見る</small>
               </th>
               {visible.map(({ name, label, group }, i) => (
                 <th
@@ -351,6 +365,32 @@ export function GameEventTable({
       <p>
         「—」は集計行なし。人数は期間内にそのパスでイベントを起こしたユーザー数です。
       </p>
+      {fixed.length > 0 ? (
+        <div
+          role="region"
+          tabIndex={-1}
+          className="game-trends"
+          aria-label="固定したゲームの推移"
+          ref={trendRegion}
+        >
+          <GameTrendPanel
+            key={JSON.stringify([interval, end, current.name])}
+            interval={interval}
+            end={end}
+            label={current.label}
+            event={current.name}
+            metric={metric}
+            pinned={fixed.map(({ path, events }) => ({
+              path,
+              pair: events.get(current.name),
+            }))}
+          />
+        </div>
+      ) : (
+        <small>
+          行を固定すると、選んだイベントの推移を表の下に表示します。
+        </small>
+      )}
       {detail && events && (
         <PathDetail
           comparisonSuffix={comparisonSuffix}

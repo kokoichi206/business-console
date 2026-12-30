@@ -25,11 +25,7 @@ const result = z.object({
     )
     .default([]),
 });
-export function parsePages(
-  raw: unknown,
-  items: boolean,
-  period: "recent" | "previous",
-) {
+export function pageMetrics(raw: unknown) {
   const { metadata: m, rows, rowCount } = result.parse(raw);
   if (
     m.dataLossFromOtherRow ||
@@ -41,6 +37,15 @@ export function parsePages(
   return rows.map(({ dimensionValues, metricValues }) => {
     const dims = dimensionValues.map((d) => d.value);
     if (dims.includes("(other)")) throw Error("grouped pages");
+    return { dims, metricValues };
+  });
+}
+export function parsePages(
+  raw: unknown,
+  items: boolean,
+  period: "recent" | "previous",
+) {
+  return pageMetrics(raw).map(({ dims, metricValues }) => {
     if (items) dims.splice(1, 0, "itemName");
     return pageRow.parse([...dims, ...metricValues, period]);
   });

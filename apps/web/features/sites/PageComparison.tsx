@@ -164,6 +164,7 @@ function Breakdown({
           {id === "games" ? (
             <GameEventTable
               interval="week"
+              end={Date.parse(dateKey(fetched) + "T00:00:00+09:00")}
               rows={rows ?? []}
               {...eventOrder({ query, filter })}
             />

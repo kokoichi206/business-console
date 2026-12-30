@@ -1,4 +1,8 @@
-import { gameIntervalRequest } from "@business-console/contracts/site-events";
+import {
+  gameIntervalRequest,
+  gameTrendRequest,
+} from "@business-console/contracts/site-events";
+import { gameTrend } from "./gameTrend.ts";
 import { gameIntervals } from "./gameIntervals.ts";
 import { loadPages, syncPages } from "./pages.ts";
 import {
@@ -89,6 +93,14 @@ export function createApp(
       return c.body(null, 400);
     if (!c.env.ANALYTICS) return c.body(null, 503);
     return c.json(await gameIntervals(c.env, parsed.data, now));
+  });
+  app.post("/api/pages/games/trend", async (c) => {
+    const body: unknown = await c.req.json();
+    const parsed = gameTrendRequest.safeParse(body);
+    if (!parsed.success || parsed.data.end > Date.now())
+      return c.body(null, 400);
+    if (!c.env.ANALYTICS) return c.body(null, 503);
+    return c.json(await gameTrend(c.env, parsed.data));
   });
   app.post("/api/pages/sync", async (c) => {
     if (!c.env.ANALYTICS) return c.body(null, 503);
