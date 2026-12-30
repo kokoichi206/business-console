@@ -1,3 +1,4 @@
+import { saveSite, siteByScope } from "@business-console/db";
 import { z } from "zod";
 import { dateKey, day } from "@business-console/contracts/analytics";
 import {
@@ -89,18 +90,10 @@ export async function syncSites(env: Bindings) {
           endDate,
         );
       } catch {
-        await env.DB.prepare(
-          "INSERT INTO site_reports(scope,attempted) VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET attempted=excluded.attempted WHERE attempted<excluded.attempted",
-        )
-          .bind(site.scope, now)
-          .run();
+        await saveSite(env.DB, site.scope, now, null);
         throw Error("Site report failed: " + site.id);
       }
-      await env.DB.prepare(
-        "INSERT INTO site_reports(scope,attempted,fetched,payload) VALUES(?,?,?,?) ON CONFLICT(scope) DO UPDATE SET attempted=excluded.attempted,fetched=excluded.fetched,payload=excluded.payload WHERE attempted<=excluded.attempted",
-      )
-        .bind(site.scope, now, now, JSON.stringify(rows))
-        .run();
+      await saveSite(env.DB, site.scope, now, rows);
     }),
   );
   if (results.some((r) => r.status === "rejected"))
@@ -109,22 +102,14 @@ export async function syncSites(env: Bindings) {
 export function loadSites(env: Bindings) {
   return Promise.all(
     targets(env).map(async ({ id, scope }) => {
-      const r = await env.DB.prepare(
-        "SELECT attempted,fetched,payload FROM site_reports WHERE scope=?",
-      )
-        .bind(scope)
-        .first<{
-          attempted: number;
-          fetched: number | null;
-          payload: string | null;
-        }>();
+      const r = await siteByScope(env.DB, scope);
       return siteReport.parse({
         id,
         failed: r?.attempted !== r?.fetched,
         snapshot: r?.payload
           ? {
               fetched: r.fetched,
-              rows: z.array(eventRow).parse(JSON.parse(r.payload)),
+              rows: r.payload,
             }
           : null,
       });

@@ -3,6 +3,18 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./migrations": "./migrations.ts"
+    ".": "./src/index.ts",
+    "./testing": "./testDatabase.ts"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "@business-console/contracts": "*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "drizzle-kit": "0.31.11"
+  },
+  "scripts": {
+    "generate": "drizzle-kit generate"
   }
 }

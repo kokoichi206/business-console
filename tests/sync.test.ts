@@ -1,4 +1,5 @@
-import { migrations } from "@business-console/db/migrations";
+import { gameHistory, siteByScope } from "@business-console/db";
+import { applyTestMigrations } from "@business-console/db/testing";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -112,24 +113,22 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
   );
   try {
     const db = await mf.getD1Database("DB");
-    for (const migration of migrations)
-      for (const sql of migration.sql.split(";").filter((x) => x.trim()))
-        await db.prepare(sql).run();
+    await applyTestMigrations(db);
     const worker = await mf.getWorker();
     const run = async () => {
       calls = 0;
       const task = worker.scheduled({ cron: "17 * * * *" });
       assert.equal((await task).outcome, bad || denied ? "exception" : "ok");
-      const row = await db
-        .prepare("SELECT finished,error FROM analytics_runs")
-        .first();
-      assert(row?.finished);
-      const n = await db
-        .prepare(
-          "SELECT count(*) AS n FROM analytics_days WHERE json_array_length(payload)=2",
-        )
-        .first("n");
-      return { n, error: row.error };
+      const { history, last } = await gameHistory(
+        db,
+        config.property + "@" + config.host,
+        "",
+      );
+      assert(last?.finished);
+      return {
+        n: history.filter((row) => row.payload.length === 2).length,
+        error: last.error,
+      };
     };
     assert.equal((await run()).n, 8);
     bad = false;
@@ -137,14 +136,22 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
     assert.equal((await run()).n, 28);
     denied = true;
     assert.deepEqual(await run(), { n: 28, error: "Google HTTP 403" });
-    const sites = await db
-      .prepare(
-        "SELECT attempted=fetched as ok, json_extract(payload, '$[0][2]') as events FROM site_reports ORDER BY scope",
-      )
-      .all();
-    assert.deepEqual(sites.results, [
-      { ok: 0, events: 2 },
-      { ok: 1, events: 5 },
+    const sites = await Promise.all(
+      Object.entries(config.sites).map(async ([id, site]) => {
+        const row = await siteByScope(
+          db,
+          id + ":" + site.property + "@" + site.host,
+        );
+        assert(row);
+        return {
+          ok: row.attempted === row.fetched,
+          events: row.payload?.[0]?.[2],
+        };
+      }),
+    );
+    assert.deepEqual(sites, [
+      { ok: false, events: 2 },
+      { ok: true, events: 5 },
     ]);
   } finally {
     await mf.dispose();

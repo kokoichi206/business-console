@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "vite build apps/web",
-    "check": "npm run migrations:check && tsc && eslint . && node --test tests/*.test.ts",
+    "check": "npm run migrations:check && tsc && eslint . && node --test tests/*.test.ts packages/db/*.test.ts",
     "dev": "npm run build && wrangler dev --port 8791",
     "e2e": "playwright test",
     "agent": "node apps/agent/index.ts",
@@ -13,10 +13,13 @@
     "migrations:list": "wrangler d1 migrations list business-console --local",
     "storybook": "cd apps/web && storybook dev --host 127.0.0.1 --port 6006",
     "storybook:build": "cd apps/web && storybook build",
-    "storybook:test": "cd apps/web && vitest run --config vitest.storybook.config.ts"
+    "storybook:test": "cd apps/web && vitest run --config vitest.storybook.config.ts",
+    "migrations:generate": "npm run generate -w @business-console/db --",
+    "test:db": "node --test packages/db/*.test.ts"
   },
   "dependencies": {
     "@business-console/contracts": "*",
+    "@business-console/db": "*",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "hono": "^5.0.6",
     "jose": "^6.3.1",
@@ -26,7 +29,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@business-console/db": "*",
     "@cloudflare/workers-types": "^5.20261225.1",
     "@playwright/test": "^1.66.1",
     "@storybook/addon-a11y": "11.1.2",
@@ -53,5 +55,10 @@
   },
   "workspaces": [
     "packages/*"
-  ]
+  ],
+  "overrides": {
+    "@esbuild-kit/core-utils": {
+      "esbuild": "$esbuild"
+    }
+  }
 }

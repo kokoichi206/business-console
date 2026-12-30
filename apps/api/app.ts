@@ -1,3 +1,11 @@
+import {
+  saveLaunch,
+  importPublications,
+  listPublications,
+  targets,
+  metricsFor,
+  latestObservation,
+} from "@business-console/db";
 import { recent } from "./monitor.ts";
 import type { D1Database } from "@cloudflare/workers-types";
 import { loadSites, syncSites } from "./siteEvents.ts";
@@ -6,7 +14,7 @@ import { launch } from "@business-console/contracts/analytics";
 import { createMiddleware } from "hono/factory";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { batch, records } from "@business-console/contracts/publications";
+import { batch } from "@business-console/contracts/publications";
 export type Bindings = {
   DB: D1Database;
   ANALYTICS: string;
@@ -83,18 +91,7 @@ export function createApp(
     if (!c.env.ANALYTICS) return c.body(null, 503);
     const { scope } = connection(c.env);
     const { path, launched } = result.data;
-    if (launched === null)
-      await c.env.DB.prepare(
-        "DELETE FROM game_launches WHERE scope=? AND path=?",
-      )
-        .bind(scope, path)
-        .run();
-    else
-      await c.env.DB.prepare(
-        "INSERT INTO game_launches VALUES(?,?,?) ON CONFLICT(scope,path) DO UPDATE SET launched=excluded.launched",
-      )
-        .bind(scope, path, launched)
-        .run();
+    await saveLaunch(c.env.DB, scope, path, launched);
     return c.body(null, 204);
   });
   app.post(
@@ -109,39 +106,13 @@ export function createApp(
       const payload: unknown = await c.req.json();
       const input = batch.safeParse(payload);
       if (!input.success) return c.body(null, 400);
-      const db = c.env.DB;
-      const json = JSON.stringify(input.data);
-      await db.batch([
-        db
-          .prepare(
-            `INSERT INTO publications
-          SELECT value->>'channel',value->>'id',value->>'target',value->>'published',value->>'url' FROM json_each(?) WHERE true
-          ON CONFLICT(channel,id) DO UPDATE SET target=excluded.target,published=excluded.published,url=excluded.url`,
-          )
-          .bind(json),
-        db
-          .prepare(
-            `INSERT INTO observations
-          SELECT p.value->>'channel',p.value->>'id',m.value->>'name',m.value->>'at',m.value->>'value',m.value->>'unit'
-          FROM json_each(?) p, json_each(p.value,'$.metrics') m WHERE true
-          ON CONFLICT(channel,id,name,at,unit) DO UPDATE SET value=excluded.value`,
-          )
-          .bind(json),
-      ]);
+      await importPublications(c.env.DB, input.data);
       return c.body(null, 204);
     },
   );
-  app.get("/api/publications", async (c) => {
-    const { results } = await c.env.DB.prepare(
-      `SELECT p.*, (SELECT json_group_array(json_object('name',name,'at',at,'value',value,'unit',unit) ORDER BY at DESC)
- FROM observations o WHERE o.channel=p.channel AND o.id=p.id) AS metrics FROM publications p ORDER BY published DESC`,
-    ).all<{ metrics: string }>();
-    return c.json(
-      records.parse(
-        results.map((p) => ({ ...p, metrics: parseMetrics(p.metrics) })),
-      ),
-    );
-  });
+  app.get("/api/publications", async (c) =>
+    c.json(await listPublications(c.env.DB)),
+  );
   app.on("GET", ["/agent/game-monitor", "/api/game-monitor"], async (c) => {
     const [realtime, bite] = await Promise.all([
       recent(c.env, "live"),
@@ -152,41 +123,20 @@ export function createApp(
   app.on("GET", ["/agent/booth-monitor", "/api/booth-monitor"], async (c) =>
     c.json({ booth: await recent(c.env, "booth") }),
   );
-  app.get("/agent/targets", async (c) =>
-    c.json(
-      (
-        await c.env.DB.prepare(
-          "SELECT DISTINCT channel,target FROM publications ORDER BY channel,target",
-        ).all()
-      ).results,
-    ),
-  );
+  app.get("/agent/targets", async (c) => c.json(await targets(c.env.DB)));
   app.get("/agent/metrics", async (c) => {
     const target = c.req.query("target");
     const channel = c.req.query("channel");
     if (!target || !channel) return c.body(null, 400);
-    return c.json(
-      (
-        await c.env.DB.prepare(
-          "SELECT p.id,p.published,o.name,o.at,o.value,o.unit FROM publications p JOIN observations o USING(channel,id) WHERE p.target=? AND p.channel=? ORDER BY at DESC LIMIT 100",
-        )
-          .bind(target, channel)
-          .all()
-      ).results,
-    );
+    return c.json(await metricsFor(c.env.DB, channel, target));
   });
   app.get("/agent/status", async (c) =>
     c.json({
       revision: c.env.REVISION,
-      latest: await c.env.DB.prepare("SELECT max(at) FROM observations").first(
-        "max(at)",
-      ),
+      latest: await latestObservation(c.env.DB),
     }),
   );
   app.on("GET", ["/api/*", "/agent/*"], (c) => c.body(null, 404));
   app.get("*", (c) => c.env.ASSETS.fetch(c.req.raw));
   return app;
-}
-function parseMetrics(value: string): unknown {
-  return JSON.parse(value);
 }

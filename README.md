@@ -10,7 +10,7 @@ npm workspaces でパッケージの公開範囲を管理します。
 - [apps/api](apps/api) は Worker の認可、定期取得、保存を担当します。
 - [apps/agent](apps/agent) は読み取り専用の MCP ツールを提供します。
 - [packages/contracts](packages/contracts) は Web と API の間で使う Zod スキーマと型を公開します。
-- [packages/db](packages/db) は D1 の SQL と検査を管理します。[DB の変更手順](packages/db/README.md) に従って追加と適用を行います。
+- [packages/db](packages/db) は Drizzle のスキーマ、クエリ、D1 のマイグレーションと回帰テストを管理します。[DB の変更手順](packages/db/README.md) に従って追加と適用を行います。
 
 ## ローカルでの確認
 

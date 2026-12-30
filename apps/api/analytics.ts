@@ -1,3 +1,10 @@
+import {
+  acquireSync,
+  finishSync,
+  fetchedDays,
+  saveDay,
+  gameHistory,
+} from "@business-console/db";
 import { importPKCS8, SignJWT } from "jose";
 import { z } from "zod";
 import type { Bindings } from "./app.ts";
@@ -7,6 +14,7 @@ import {
   gamePath,
   point,
   type Point,
+  type Snapshot,
 } from "@business-console/contracts/analytics";
 const property = z.object({
   property: z.string().regex(/^\d+$/),
@@ -192,23 +200,12 @@ export async function sync(env: Bindings) {
   const db = env.DB,
     c = connection(env),
     now = Date.now();
-  const acquired = await db
-    .prepare(
-      "INSERT INTO analytics_runs(scope,started) VALUES(?,?) ON CONFLICT(scope) DO UPDATE SET started=excluded.started,finished=NULL,error=NULL WHERE finished IS NOT NULL OR started<?",
-    )
-    .bind(c.scope, now, now - 10 * 60000)
-    .run();
-  if (!acquired.meta.changes) return;
+  if (!(await acquireSync(db, c.scope, now, now - 10 * 60000))) return;
   let error: string | null = null;
   try {
     const token = await access(c);
     const days = Array.from({ length: 28 }, (_, i) => dateKey(now - i * day));
-    const old = (
-      await db
-        .prepare("SELECT day,fetched FROM analytics_days WHERE scope=?")
-        .bind(c.scope)
-        .all<{ day: string; fetched: number }>()
-    ).results;
+    const old = await fetchedDays(db, c.scope);
     const failed: string[] = [];
     const pending = days.filter(
       (date, i) =>
@@ -229,14 +226,12 @@ export async function sync(env: Bindings) {
     ].slice(0, 9)) {
       try {
         const points = await getDay(c, date, token);
-        const payload = JSON.stringify(points);
-
-        await db
-          .prepare(
-            "INSERT INTO analytics_days(scope,day,fetched,payload) VALUES(?,?,?,?) ON CONFLICT(scope,day) DO UPDATE SET fetched=excluded.fetched,payload=excluded.payload WHERE fetched<excluded.fetched",
-          )
-          .bind(c.scope, date, now, payload)
-          .run();
+        await saveDay(db, {
+          scope: c.scope,
+          day: date,
+          fetched: now,
+          payload: points,
+        });
       } catch (e) {
         if (e instanceof Error && /^Google HTTP (401|403|429)$/.test(e.message))
           throw e;
@@ -250,47 +245,23 @@ export async function sync(env: Bindings) {
         ? e.message
         : "incomplete";
   }
-  await db
-    .prepare(
-      "UPDATE analytics_runs SET finished=?,error=? WHERE scope=? AND started=?",
-    )
-    .bind(Date.now(), error, c.scope, now)
-    .run();
+  await finishSync(db, c.scope, now, Date.now(), error);
   if (error) throw Error(error);
 }
-function readPoints(payload: string): unknown {
-  return JSON.parse(payload);
-}
-export async function load(env: Bindings) {
+export async function load(env: Bindings): Promise<Snapshot> {
   const { scope } = connection(env);
-  const db = env.DB;
-  const rows = await db
-    .prepare(
-      "SELECT day,fetched,payload FROM analytics_days WHERE scope=? AND day>=? ORDER BY day DESC LIMIT 28",
-    )
-    .bind(scope, dateKey(Date.now() - 27 * day))
-    .all<{ day: string; fetched: number; payload: string }>();
-  const launches = (
-    await db
-      .prepare("SELECT path,launched FROM game_launches WHERE scope=?")
-      .bind(scope)
-      .all()
-  ).results;
-  const last = await db
-    .prepare("SELECT started,finished,error FROM analytics_runs WHERE scope=?")
-    .bind(scope)
-    .first<{
-      started: number;
-      finished: number | null;
-      error: string | null;
-    }>();
+  const { history, launches, last } = await gameHistory(
+    env.DB,
+    scope,
+    dateKey(Date.now() - 27 * day),
+  );
   const running =
     last?.finished === null && last.started > Date.now() - 10 * 60000;
   return {
-    days: rows.results.map(({ day, fetched, payload }) => ({
+    days: history.map(({ day, fetched, payload }) => ({
       day,
       fetched,
-      points: readPoints(payload),
+      points: payload,
     })),
     launches,
     started: last?.started ?? null,
