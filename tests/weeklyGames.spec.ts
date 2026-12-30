@@ -98,6 +98,28 @@ test("直近の値で並べ替えても固定行は選択順に保ち解除し�
   await expect(headers.nth(1)).toHaveAttribute("aria-sort", "descending");
 });
 
+test("開始のリンクから列見出しで並べ替えた後も固定順と解除を再読み込みで維持する", async ({
+  page,
+}) => {
+  await page.goto("/games?gamesEvent=level_start");
+  const table = page.getByRole("table", { name: "パス別の週間比較" });
+  const paths = table.getByRole("rowheader").locator("span");
+  await table.getByRole("button", { name: "/b を固定" }).click();
+  await table.getByRole("button", { name: "/c を固定" }).click();
+  await table.getByRole("button", { name: /招待の開封/ }).click();
+  await page.reload();
+  await expect(paths.nth(0)).toHaveText("/b");
+  await expect(paths.nth(1)).toHaveText("/c");
+  await expect(page.getByRole("combobox")).toHaveCount(0);
+  await table.getByRole("button", { name: "/b の固定を解除" }).click();
+  await page.reload();
+  await expect(paths.first()).toHaveText("/c");
+  await expect(table.getByRole("button", { name: "/b を固定" })).toBeVisible();
+  await expect(
+    table.getByRole("button", { name: "/c の固定を解除" }),
+  ).toBeVisible();
+});
+
 for (const width of [1280, 320]) {
   test(`幅 ${width} px でリンクから開き縦横にスクロールしても見出しと固定行とパスが残る`, async ({
     page,
@@ -160,9 +182,8 @@ for (const width of [1280, 320]) {
     await expect(region.getByRole("rowheader")).toHaveCount(29);
     await page.getByRole("button", { name: "その他", exact: true }).click();
     await expect(region.getByText("custom_event")).toHaveCount(0);
-    await page
-      .getByLabel("先頭に表示するイベント")
-      .selectOption("custom_event");
+    await page.getByRole("button", { name: "その他", exact: true }).click();
+    await region.getByRole("button", { name: /custom_event/ }).click();
     await expect(first).toContainText("custom_event");
     await expect(region).toContainText("前週 9");
     const documentWidth = await page.evaluate(() => {
@@ -191,7 +212,9 @@ test("固定行が表より高い場合も最後の未固定行を操作でき�
       .getByRole("button", { name: /を固定$/ })
       .first()
       .press("Space");
-  const region = page.getByRole("region", { name: "週間比較のスクロール領域" });
+  const region = page.getByRole("region", {
+    name: "週間比較のスクロール領域",
+  });
   await region.evaluate((el) => (el.scrollTop = el.scrollHeight));
   const last = table
     .getByRole("rowheader")
