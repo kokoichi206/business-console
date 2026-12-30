@@ -3,8 +3,8 @@ import { day, dateKey, jst } from "@business-console/contracts/analytics";
 import {
   pageReports,
   type PageReport,
-  type PageRow,
 } from "@business-console/contracts/site-events";
+import { compareRows, type Periods } from "./compareRows.ts";
 import { Choice } from "../../components/Choice.tsx";
 import { RefreshButton } from "../../components/RefreshButton.tsx";
 import { formatCount } from "../../formatCount.ts";
@@ -26,19 +26,6 @@ const actions = new Map([
   ["select_item", "商品選択"],
 ]);
 const label = (name: string) => actions.get(name) ?? name;
-type Periods = { recent?: PageRow; previous?: PageRow };
-function compareRows(rows: PageRow[]) {
-  const byPath = new Map<string, Map<string, Periods>>();
-  for (const row of rows) {
-    const [path, event, , , period] = row;
-    const events = byPath.get(path) ?? new Map<string, Periods>();
-    const pair = events.get(event) ?? {};
-    pair[period] = row;
-    events.set(event, pair);
-    byPath.set(path, events);
-  }
-  return byPath;
-}
 function Values({ pair }: { pair: Periods | undefined }) {
   return (
     <>
