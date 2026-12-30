@@ -1,7 +1,10 @@
 import { SortHeader } from "./SortHeader.tsx";
 import { useEffect, useState } from "react";
-import { day, dateKey, jst } from "../../shared/analytics.ts";
-import { siteReports, type SiteReport } from "../../shared/siteEvents.ts";
+import { day, dateKey, jst } from "@business-console/contracts/analytics";
+import {
+  siteReports,
+  type SiteReport,
+} from "@business-console/contracts/site-events";
 import { Choice } from "./Choice.tsx";
 const names = new Map([
   ["page_view", "ページ表示"],

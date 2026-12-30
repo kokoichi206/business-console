@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { Bindings } from "./app.ts";
 import { access, connection, post, metadata, cell } from "./analytics.ts";
-import { dateKey, hour } from "../../shared/analytics.ts";
+import { dateKey, hour } from "@business-console/contracts/analytics";
 const numberCell = z.object({
   value: z
     .string()

@@ -1,3 +1,4 @@
+import { migrations } from "@business-console/db/migrations";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -111,10 +112,8 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
   );
   try {
     const db = await mf.getD1Database("DB");
-    for (const name of ["0002_analytics", "0003_site_events"])
-      for (const sql of readFileSync("migrations/" + name + ".sql", "utf8")
-        .split(";")
-        .filter((x) => x.trim()))
+    for (const migration of migrations)
+      for (const sql of migration.sql.split(";").filter((x) => x.trim()))
         await db.prepare(sql).run();
     const worker = await mf.getWorker();
     const run = async () => {

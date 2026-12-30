@@ -2,11 +2,11 @@ import { recent } from "./monitor.ts";
 import type { D1Database } from "@cloudflare/workers-types";
 import { loadSites, syncSites } from "./siteEvents.ts";
 import { connection, load, sync } from "./analytics.ts";
-import { launch } from "../../shared/analytics.ts";
+import { launch } from "@business-console/contracts/analytics";
 import { createMiddleware } from "hono/factory";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { batch, records } from "../../shared/model.ts";
+import { batch, records } from "@business-console/contracts/publications";
 export type Bindings = {
   DB: D1Database;
   ANALYTICS: string;

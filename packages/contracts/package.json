@@ -1,0 +1,13 @@
+{
+  "name": "@business-console/contracts",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./analytics": "./src/analytics.ts",
+    "./publications": "./src/publications.ts",
+    "./site-events": "./src/siteEvents.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

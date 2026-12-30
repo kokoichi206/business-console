@@ -1,6 +1,10 @@
 import { z } from "zod";
-import { dateKey, day } from "../../shared/analytics.ts";
-import { eventRow, siteIds, siteReport } from "../../shared/siteEvents.ts";
+import { dateKey, day } from "@business-console/contracts/analytics";
+import {
+  eventRow,
+  siteIds,
+  siteReport,
+} from "@business-console/contracts/site-events";
 import { access, connection, post, metadata, cell } from "./analytics.ts";
 import type { Bindings } from "./app.ts";
 

@@ -1,0 +1,8 @@
+{
+  "name": "@business-console/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./migrations": "./migrations.ts"
+  }
+}

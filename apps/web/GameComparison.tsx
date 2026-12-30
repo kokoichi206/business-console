@@ -1,7 +1,8 @@
+import { type compare } from "./features/games/compare.ts";
 import { SortHeader } from "./SortHeader.tsx";
 import { Choice } from "./Choice.tsx";
 import { Fragment, useSyncExternalStore, type ReactNode } from "react";
-import { day, hour, jst, type compare } from "../../shared/analytics.ts";
+import { day, hour, jst } from "@business-console/contracts/analytics";
 type Game = ReturnType<typeof compare>[number];
 const format = (n: number) => n.toLocaleString("ja-JP");
 const time = (t: number) => jst(t).slice(5).replace("T", " ");
