@@ -68,6 +68,17 @@ test("取り込みと再読み込み", async ({ page }) => {
     await expect(page.locator("header .line")).toHaveCSS("height", "44px");
   }
 });
+test("サンプル CSV の閲覧数を前回の観測と比較する", async ({ page }) => {
+  await page.goto("/import");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles(["docs/examples/posts.csv", "docs/examples/metrics.csv"]);
+  await page.getByText("全件をこのタブで確認").click();
+  const post = page.locator(".post");
+  await expect(post).toContainText("閲覧数 155 回");
+  await expect(post).toContainText("前回比 +35 回");
+});
+
 test("タブ内での確認では実績を送信しない", async ({ page }) => {
   const writes: string[] = [];
   page.on("request", (r) => {
