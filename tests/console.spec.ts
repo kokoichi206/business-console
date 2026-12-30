@@ -461,7 +461,7 @@ test("動画の比較で期間と再生位置を選び、未反映を区別す�
     views: 120,
     engaged: 50,
     seconds: 21,
-    percentage: 105,
+    percentage: 105.12000000000002,
     likes: -1,
     comments: 2,
     shares: 3,
@@ -518,9 +518,12 @@ test("動画の比較で期間と再生位置を選び、未反映を区別す�
   );
   await page.goto("/videos");
   await expect(page.getByText("集計待ち")).toBeVisible();
+  const entry = page.getByRole("button", { name: /問いを先に/ });
+  await expect(entry).toContainText("105.12%");
+  await expect(entry).toContainText("11:00 · 20 秒");
   await page.getByRole("button", { name: "翌日から 7 日" }).click();
   await expect(page.getByText("71", { exact: false }).first()).toBeVisible();
-  await page.getByRole("button", { name: /問いを先に/ }).click();
+  await entry.click();
   await expect(
     page.getByText(/対象期間 2026-12-12 〜 2026-12-18/),
   ).toBeVisible();

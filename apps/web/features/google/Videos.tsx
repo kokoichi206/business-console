@@ -192,8 +192,8 @@ function VideoList({
                 <span>
                   <strong>{video.title}</strong>
                   <small>
-                    {jst(Date.parse(video.published)).replace("T", " ")}　
-                    {video.duration} 秒　{type && (labels.get(type) ?? type)}
+                    {jst(Date.parse(video.published)).replace("T", " ")} ·{" "}
+                    {video.duration} 秒 {type && (labels.get(type) ?? type)}
                   </small>
                 </span>
                 {r ? (
@@ -204,7 +204,10 @@ function VideoList({
                     </span>
                     <span>
                       <small>平均割合</small>
-                      {r.percentage}%
+                      {r.percentage.toLocaleString("ja-JP", {
+                        maximumFractionDigits: 2,
+                      })}
+                      %
                     </span>
                     <span>
                       <small>平均秒数</small>
