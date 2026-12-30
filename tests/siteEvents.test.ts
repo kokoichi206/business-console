@@ -25,3 +25,36 @@ void test("サイトの集計では期間外の行と欠落のある応答を拒
     ),
   );
 });
+
+import { parsePages } from "../apps/api/pages.ts";
+void test("ページ別の回数と期間内ユーザー数を区別し、集約や欠落のある応答を拒否する", () => {
+  const result = {
+    metadata: { timeZone: "Asia/Tokyo" },
+    rowCount: 1,
+    rows: [
+      {
+        dimensionValues: ["/post", "click"].map((value) => ({
+          value,
+        })),
+        metricValues: [{ value: "14" }, { value: "3" }],
+      },
+    ],
+  };
+  assert.deepEqual(parsePages(result, false, "previous"), [
+    ["/post", "click", 14, 3, "previous"],
+  ]);
+  assert.throws(() => parsePages(result, true, "previous"));
+  assert.throws(() =>
+    parsePages({ ...result, rowCount: 2 }, false, "previous"),
+  );
+  assert.throws(() =>
+    parsePages(
+      {
+        ...result,
+        metadata: { ...result.metadata, subjectToThresholding: true },
+      },
+      false,
+      "previous",
+    ),
+  );
+});

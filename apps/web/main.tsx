@@ -1,3 +1,5 @@
+import { Videos } from "./features/google/Videos.tsx";
+import { PageComparison } from "./features/sites/PageComparison.tsx";
 import { createRoot } from "react-dom/client";
 import { useEffect, useState } from "react";
 import {
@@ -89,6 +91,14 @@ function Dashboard() {
             </button>
           </div>
         )}
+        {!preview && (path === "/sites" || path === "/games") && (
+          <PageComparison
+            games={path === "/games"}
+            query={query}
+            filter={filter}
+          />
+        )}
+        {!preview && path === "/videos" && <Videos {...{ query, filter }} />}
         <Analytics
           visible={!preview && (path === "/" || path === "/games")}
           query={query}
@@ -116,9 +126,12 @@ function Dashboard() {
               <Posts posts={other} title="SNS・記事" />
             )}
             {(path === "/" || path === "/videos") && (
-              <Posts posts={videos} title="動画" />
+              <Posts
+                posts={videos}
+                title={path === "/videos" ? "動画の取り込み記録" : "動画"}
+              />
             )}
-            {((path === "/videos" && !videos.length) ||
+            {((path === "/videos" && preview && !videos.length) ||
               (path === "/posts" && !other.length) ||
               (path === "/games" && preview && !games.size)) && (
               <section className="empty">

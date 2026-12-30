@@ -1,3 +1,4 @@
+import { syncPages } from "./pages.ts";
 import { syncGoogle } from "./google.ts";
 import { sample } from "./monitor.ts";
 import { createRemoteJWKSet, jwtVerify, errors } from "jose";
@@ -44,7 +45,11 @@ export default {
       default:
         throw Error("Unknown schedule");
     }
-    const runs = await Promise.allSettled([sync(env), syncSites(env)]);
+    const runs = await Promise.allSettled([
+      sync(env),
+      syncSites(env),
+      syncPages(env),
+    ]);
     if (runs.some((r) => r.status === "rejected"))
       throw Error("Analytics sync failed");
   },

@@ -4,6 +4,9 @@ import { getCookie, setCookie, deleteCookie } from "hono/cookie";
 import { EncryptJWT, jwtDecrypt, base64url } from "jose";
 import {
   accountKey,
+  videoPeriod,
+  videoWindow,
+  videoId,
   service,
   type Service,
   type AccountKey,
@@ -13,9 +16,11 @@ import {
   disconnectGoogle,
   googleReports,
   googleSources,
+  videoSource,
   recordGoogleSync,
   type GoogleSource,
 } from "@business-console/db";
+import { comparePublished, retentionByVideo } from "./youtube.ts";
 import { availableAccounts, fetchReport } from "./googleReports.ts";
 import type { Bindings } from "./app.ts";
 import { post } from "./analytics.ts";
@@ -83,14 +88,20 @@ async function refresh(c: Settings, value: string) {
     await token(c, { grant_type: "refresh_token", refresh_token: value }),
   ).access_token;
 }
+async function sourceToken(
+  config: Settings,
+  source: AccountKey & { credential: string },
+) {
+  const { refresh: value } = grant.parse(
+    await open(config, audience(source), source.credential),
+  );
+  return refresh(config, value);
+}
 async function syncOne(env: Bindings, config: Settings, source: GoogleSource) {
   const now = Date.now();
   let report = null;
   try {
-    const { refresh: value } = grant.parse(
-      await open(config, audience(source), source.credential),
-    );
-    report = await fetchReport(source, await refresh(config, value), now);
+    report = await fetchReport(source, await sourceToken(config, source), now);
   } finally {
     await recordGoogleSync(env.DB, source, now, report);
   }
@@ -112,6 +123,59 @@ google.get("/", async (c) =>
     accounts: await googleReports(c.env.DB),
   }),
 );
+const videoRequest = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("compare"),
+    id: z.string(),
+    window: videoWindow.exclude(["recent"]),
+  }),
+  z.object({
+    kind: z.literal("retention"),
+    id: z.string(),
+    video: videoId,
+    window: videoWindow,
+  }),
+]);
+google.post("/videos", async (c) => {
+  const body: unknown = await c.req.json();
+  const parsed = videoRequest.safeParse(body);
+  if (!parsed.success) return c.body(null, 400);
+  const request = parsed.data;
+  const { id, window } = request;
+  const source = await videoSource(c.env.DB, id);
+  if (source?.report?.service !== "youtube" || !source.report.comparison)
+    return c.body(null, 404);
+  const { comparison, start } = source.report;
+  const token = () =>
+    sourceToken(config(c.env), {
+      id,
+      service: "youtube",
+      credential: source.credential,
+    });
+  if (request.kind === "compare")
+    return c.json(
+      await comparePublished(
+        id,
+        await token(),
+        start,
+        comparison,
+        request.window,
+      ),
+    );
+  const video = comparison.uploads.find((v) => v.id === request.video);
+  if (!video) return c.body(null, 404);
+  const period = videoPeriod(video, window, start, comparison.through);
+  if (!period) return c.body(null, 400);
+  return c.json(
+    await retentionByVideo(
+      id,
+      await token(),
+      period.start,
+      period.end,
+      video.id,
+    ),
+  );
+});
 google.post("/start", async (c) => {
   const body: unknown = await c.req.json();
   const result = z.object({ service }).safeParse(body);

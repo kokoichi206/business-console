@@ -11,10 +11,62 @@ export const account = accountKey.extend({
 export type Account = z.infer<typeof account>;
 const count = z.int().nonnegative();
 const range = { start: z.iso.date(), end: z.iso.date() };
+export const videoId = z.string().regex(/^[\w-]{11}$/);
+export const videoStats = z.object({
+  id: videoId,
+  format: z.string(),
+  views: count,
+  engaged: count,
+  seconds: z.number().nonnegative(),
+  percentage: z.number().nonnegative(),
+  likes: z.int(),
+  comments: count,
+  shares: count,
+  gained: count,
+  lost: count,
+});
+export type VideoStats = z.infer<typeof videoStats>;
+export const upload = z.object({
+  id: videoId,
+  title: z.string(),
+  published: z.iso.datetime(),
+  pacificDay: z.iso.date(),
+  duration: count,
+});
+export type Upload = z.infer<typeof upload>;
+export const videoWindow = z.enum(["recent", "1", "7"]);
+export type VideoWindow = z.infer<typeof videoWindow>;
+export const retention = z.array(
+  z.tuple([z.number().min(0).max(1), z.number().nonnegative()]),
+);
+const comparison = z.object({
+  uploads: upload.array(),
+  stats: videoStats.array(),
+  through: z.iso.date().nullable(),
+});
+export type Comparison = z.infer<typeof comparison>;
+export function videoPeriod(
+  video: Upload,
+  window: VideoWindow,
+  start: string,
+  through: string | null,
+) {
+  if (!through) return null;
+  if (window === "recent")
+    return video.pacificDay <= through ? { start, end: through } : null;
+  if (video.pacificDay < start) return null;
+  const after = (n: number) =>
+    new Date(Date.parse(video.pacificDay) + n * 86400000)
+      .toISOString()
+      .slice(0, 10);
+  const end = after(Number(window));
+  return end <= through ? { start: after(1), end } : null;
+}
 export const report = z.discriminatedUnion("service", [
   z.object({
     ...range,
     service: z.literal("youtube"),
+    comparison: comparison.optional(),
     rows: z.array(
       z.object({
         day: z.iso.date(),

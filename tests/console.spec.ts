@@ -443,3 +443,150 @@ test("接続先を分けて日別値と通貨と更新失敗を狭い画面に�
     expect(layout.content).toBe(layout.available);
   }
 });
+
+test("動画の比較で期間と再生位置を選び、未反映を区別する", async ({
+  page,
+  request,
+}) => {
+  const video = {
+    id: "abcdefghijk",
+    title: "問いを先に出す実験",
+    duration: 20,
+    published: "2026-12-12T02:00:00Z",
+    pacificDay: "2026-12-11",
+  };
+  const stats = {
+    id: video.id,
+    format: "shorts",
+    views: 120,
+    engaged: 50,
+    seconds: 21,
+    percentage: 105,
+    likes: -1,
+    comments: 2,
+    shares: 3,
+    gained: 1,
+    lost: 0,
+  };
+  const start = "2026-12-01",
+    end = "2026-12-28";
+  await page.route("**/api/google", (r) =>
+    r.fulfill({
+      json: {
+        configured: true,
+        accounts: [
+          {
+            service: "youtube",
+            id: "sample",
+            name: "試作チャンネル",
+            zone: "America/Los_Angeles",
+            fetched: 12,
+            attempted: 12,
+            report: {
+              service: "youtube",
+              start,
+              end,
+              rows: [],
+              comparison: {
+                through: "2026-12-26",
+                uploads: [
+                  video,
+                  {
+                    ...video,
+                    id: "abcdefghijl",
+                    title: "未反映の投稿",
+                    pacificDay: end,
+                  },
+                ],
+                stats: [stats],
+              },
+            },
+          },
+        ],
+      },
+    }),
+  );
+  await page.route("**/api/google/videos", (r) =>
+    r.fulfill({
+      json: r.request().postData()?.includes("retention")
+        ? [
+            [0.01, 1.23],
+            [0.5, 0.64],
+          ]
+        : [{ ...stats, views: 71 }],
+    }),
+  );
+  await page.goto("/videos");
+  await expect(page.getByText("集計待ち")).toBeVisible();
+  await page.getByRole("button", { name: "翌日から 7 日" }).click();
+  await expect(page.getByText("71", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: /問いを先に/ }).click();
+  await expect(
+    page.getByText(/対象期間 2026-12-12 〜 2026-12-18/),
+  ).toBeVisible();
+  await page.getByRole("slider").press("End");
+  await expect(page.locator("figcaption")).toContainText("10.0 秒時点");
+  await expect(page.locator("figcaption")).toContainText("64.0%");
+  await page.reload();
+  await expect(page.getByRole("slider")).toBeVisible();
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+  }
+  expect(
+    (
+      await request.post("/api/google/videos", {
+        headers: { "Cf-Access-Jwt-Assertion": "agent" },
+      })
+    ).status(),
+  ).toBe(403);
+});
+test("ゲームとサイトで週間の人数と回数を表示し商品別の集計に切り替える", async ({
+  page,
+  request,
+}) => {
+  const fetched = Date.parse("2026-12-30T12:00:00+09:00");
+  await page.route("**/api/pages", (r) =>
+    r.fulfill({
+      json: ["games", "blog", "shop", "items"].map((id) => ({
+        id,
+        fetched,
+        attempted: fetched,
+        rows:
+          id === "items"
+            ? [["商品サンプル", "itemName", 12, 3, "recent"]]
+            : [
+                ["/demo", "page_view", 16, 8, "recent"],
+                ["/demo", "page_view", 10, 6, "previous"],
+                ["/demo", "click", 4, 2, "recent"],
+              ],
+      })),
+    }),
+  );
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto("/games");
+  await page.getByLabel("比較するイベント").selectOption("page_view");
+  await expect(page.locator("summary")).toContainText("前週 6");
+  await page.locator("summary").click();
+  await expect(page.locator(".path-list")).toContainText("外部クリック");
+  await page.goto("/sites");
+  await page.getByRole("button", { name: "商品別" }).click();
+  await page.reload();
+  await expect(page.locator(".path-list")).toContainText("商品サンプル");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
+  expect(
+    (
+      await request.get("/api/pages", {
+        headers: { "Cf-Access-Jwt-Assertion": "agent" },
+      })
+    ).status(),
+  ).toBe(403);
+});

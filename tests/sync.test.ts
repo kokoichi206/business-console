@@ -44,6 +44,28 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
       outboundService: async (req) => {
         if (req.url === "https://oauth2.googleapis.com/token")
           return Response.json({ access_token: "dummy" });
+        const requestBody: unknown = await req.clone().json();
+        if (
+          z
+            .object({ metrics: z.array(z.unknown()).length(2) })
+            .safeParse(requestBody).success
+        ) {
+          return Response.json({
+            metadata: { timeZone: "Asia/Tokyo" },
+            rowCount: 1,
+            rows: [
+              {
+                dimensionValues: (JSON.stringify(requestBody).includes(
+                  "itemName",
+                )
+                  ? ["book"]
+                  : ["/demo", "page_view"]
+                ).map((value) => ({ value })),
+                metricValues: [{ value: "24" }, { value: "12" }],
+              },
+            ],
+          });
+        }
         if (
           req.url.endsWith("/456:runReport") ||
           req.url.endsWith("/789:runReport")
@@ -131,6 +153,11 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
       };
     };
     assert.equal((await run()).n, 8);
+    const pages = await siteByScope(db, "pages:games:123@example.com");
+    assert.deepEqual(pages?.payload, [
+      ["/demo", "page_view", 24, 12, "recent"],
+      ["/demo", "page_view", 24, 12, "previous"],
+    ]);
     bad = false;
     for (let i = 0; i < 5; i++) assert.equal((await run()).error, null);
     assert.equal((await run()).n, 28);
