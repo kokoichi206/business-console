@@ -16,8 +16,8 @@ else
   git diff --no-renames --name-only -z "$base" HEAD > "$paths"
   while IFS= read -r -d '' file; do
     case "$file" in
-      *.md|infra/tests/*|infra/check.sh|scripts/test-*.sh) ;;
-      infra/*|.tool-versions|.node-version|.github/actions/*|.github/workflows/deploy.yml|.github/workflows/actions.lock|scripts/deploy*.sh|wrangler.json)
+      *.md|infra/terraform/tests/*|infra/terraform/check.sh|scripts/test-*.sh) ;;
+      infra/terraform/*|.tool-versions|.node-version|.github/actions/*|.github/workflows/deploy.yml|.github/workflows/actions.lock|scripts/deploy*.sh|wrangler.json)
         infrastructure=true
         migration=true
         worker=true
