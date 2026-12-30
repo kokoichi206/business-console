@@ -1,0 +1,236 @@
+import assert from "node:assert/strict";
+import { before, after, test } from "node:test";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+import type { D1Database } from "@cloudflare/workers-types";
+import { migrations } from "./migrations.ts";
+import { applyTestMigrations } from "./testDatabase.ts";
+import { type Publication } from "@business-console/contracts/publications";
+import * as repo from "./src/index.ts";
+
+const runtime = new Miniflare(
+  convertV4MiniflareOptions({
+    modules: true,
+    script: "export default {}",
+    d1Databases: ["DB", "UPGRADE"],
+  }),
+);
+let db: D1Database;
+before(async () => {
+  db = await runtime.getD1Database("DB");
+  await applyTestMigrations(db);
+});
+after(() => runtime.dispose());
+
+const first: Publication = {
+  channel: "Web",
+  target: "demo",
+  id: "1",
+  published: "2026-01-01",
+  url: "https://example.com/a",
+  metrics: [],
+};
+const metric = {
+  at: "2026-01-02T00:00:00Z",
+  name: "rate",
+  value: 0.5,
+  unit: "%",
+};
+void test("同じ ID の別媒体を分離し再取り込みで同じ指標だけを更新する", async () => {
+  assert.equal(await repo.latestObservation(db), null);
+  const other: Publication = {
+    ...first,
+    channel: "X",
+    published: "2026-01-03",
+    metrics: [metric],
+  };
+  const base = {
+    ...first,
+    metrics: [metric, { ...metric, unit: "回", value: 0 }],
+  };
+  await repo.importPublications(db, [base, other]);
+  const next = { ...metric, at: "2026-01-04T00:00:00Z", value: 0.75 };
+  const updated = {
+    ...first,
+    target: "renamed",
+    metrics: [{ ...metric, value: 0.25 }, next],
+  };
+  await repo.importPublications(db, [updated]);
+  const rows = await repo.listPublications(db);
+  assert.deepEqual(rows[0], other);
+  assert.deepEqual(rows[1]?.metrics[0], next);
+  assert.deepEqual(
+    rows[1]?.metrics.slice(1).sort((a, b) => a.value - b.value),
+    [
+      { ...metric, unit: "回", value: 0 },
+      { ...metric, value: 0.25 },
+    ],
+  );
+  assert.equal(await repo.latestObservation(db), next.at);
+  assert.deepEqual(await repo.targets(db), [
+    { channel: "Web", target: "renamed" },
+    { channel: "X", target: "demo" },
+  ]);
+  assert.deepEqual(await repo.metricsFor(db, "Web", "demo"), []);
+  assert.deepEqual(await repo.metricsFor(db, "X", "demo"), [
+    { id: "1", published: other.published, ...metric },
+  ]);
+});
+void test("一括保存の 2 文目が失敗しても親レコードを残さない", async () => {
+  await db
+    .prepare(
+      "CREATE TRIGGER reject_sample BEFORE INSERT ON observations WHEN NEW.id='invalid' BEGIN SELECT RAISE(ABORT,'reject_sample'); END",
+    )
+    .run();
+  await assert.rejects(
+    repo.importPublications(db, [
+      { ...first, id: "invalid", metrics: [metric] },
+    ]),
+    /reject_sample/,
+  );
+  assert.equal(
+    (await repo.listPublications(db)).some((p) => p.id === "invalid"),
+    false,
+  );
+  await db.prepare("DROP TRIGGER reject_sample").run();
+});
+void test("大量の観測値から対象の最新 100 件だけを降順に返す", async () => {
+  const metrics = Array.from({ length: 250 }, (_, i) => ({
+    ...metric,
+    value: i,
+    at: new Date(Date.UTC(2026, 2, 1, 0, i)).toISOString(),
+  }));
+  await repo.importPublications(db, [
+    { ...first, id: "bulk", target: "bulk", metrics },
+    { ...first, id: "empty", target: "bulk" },
+  ]);
+  const rows = await repo.metricsFor(db, "Web", "bulk");
+  assert.deepEqual(
+    rows.map((r) => r.value),
+    Array.from({ length: 100 }, (_, i) => 249 - i),
+  );
+  assert.deepEqual(
+    (await repo.listPublications(db)).find((p) => p.id === "empty")?.metrics,
+    [],
+  );
+});
+void test("同期の二重起動を防ぎ古い実行の終了で新しい実行を上書きしない", async () => {
+  assert(await repo.acquireSync(db, "run", 100, 0));
+  assert.equal(await repo.acquireSync(db, "run", 200, 100), false);
+  assert(await repo.acquireSync(db, "run", 201, 101));
+  await repo.finishSync(db, "run", 100, 210, "old");
+  assert.deepEqual((await repo.gameHistory(db, "run", "")).last, {
+    started: 201,
+    finished: null,
+    error: null,
+  });
+  await repo.finishSync(db, "run", 201, 220, "failed");
+  assert(await repo.acquireSync(db, "run", 221, 121));
+});
+void test("日別保存の新旧判定と期間境界および公開日時の更新と削除", async () => {
+  const row = { scope: "a", day: "2026-01-02", fetched: 2, payload: [] };
+  await repo.saveDay(db, row);
+  await repo.saveDay(db, {
+    ...row,
+    fetched: 1,
+    payload: [[42, "/demo", "Direct", 1]],
+  });
+  await repo.saveDay(db, { ...row, scope: "b" });
+  await repo.saveDay(db, { ...row, day: "2026-01-01" });
+  await repo.saveLaunch(db, "a", "/demo", 60_000);
+  await repo.saveLaunch(db, "a", "/demo", 120_000);
+  const result = await repo.gameHistory(db, "a", row.day);
+  assert.deepEqual(result.history, [{ day: row.day, fetched: 2, payload: [] }]);
+  assert.deepEqual(result.launches, [{ path: "/demo", launched: 120_000 }]);
+  await repo.saveLaunch(db, "a", "/demo", null);
+  assert.deepEqual((await repo.gameHistory(db, "a", row.day)).launches, []);
+  assert.equal((await repo.fetchedDays(db, "a")).length, 2);
+});
+void test("サイトの失敗と遅延した応答では前回成功分を保持する", async () => {
+  await repo.saveSite(db, "s", 1, []);
+  await repo.saveSite(db, "s", 3, null);
+  await repo.saveSite(db, "s", 2, [["2026-01-01", "open", 1]]);
+  assert.deepEqual(await repo.siteByScope(db, "s"), {
+    attempted: 3,
+    fetched: 1,
+    payload: [],
+  });
+  await repo.saveSite(db, "s", 3, [["2026-01-01", "open", 2]]);
+  assert.deepEqual(await repo.siteByScope(db, "s"), {
+    attempted: 3,
+    fetched: 3,
+    payload: [["2026-01-01", "open", 2]],
+  });
+});
+void test("監視の対象と種別ごとに期限切れだけを削除し最新の失敗を返す", async () => {
+  const row = { scope: "a", kind: "live", observed: 1, payload: "{}" } as const;
+  await repo.storeSample(db, row, 0);
+  await repo.storeSample(db, { ...row, kind: "booth" }, 0);
+  await repo.storeSample(db, { ...row, scope: "b" }, 0);
+  await repo.storeSample(db, { ...row, observed: 2, payload: null }, 2);
+  await repo.storeSample(db, { ...row, observed: 2 }, 2);
+  assert.deepEqual(await repo.recentSample(db, "a", "live", 2), {
+    observed: 2,
+    payload: null,
+  });
+  assert.equal(await repo.recentSample(db, "a", "live", 3), undefined);
+  assert.equal((await repo.recentSample(db, "b", "live", 1))?.observed, 1);
+  assert.equal((await repo.recentSample(db, "a", "booth", 1))?.observed, 1);
+  assert.equal(
+    await db.prepare("SELECT count(*) AS n FROM monitor_samples").first("n"),
+    3,
+  );
+});
+
+void test("移行前の 4 本で保存した行を後続のマイグレーションと現行クエリで読み取れる", async () => {
+  const legacy = await runtime.getD1Database("UPGRADE");
+  await applyTestMigrations(legacy, migrations.slice(0, 4));
+  await legacy.batch([
+    legacy.prepare(
+      "INSERT INTO publications VALUES ('Web','old','demo','2026-01-01','https://example.com/a')",
+    ),
+    legacy.prepare(
+      "INSERT INTO observations VALUES ('Web','old','rate','2026-01-02T00:00:00Z',0.5,'%')",
+    ),
+    legacy
+      .prepare("INSERT INTO analytics_days VALUES ('demo','2026-01-02',10,?)")
+      .bind('[[1,"/demo","Direct",2]]'),
+    legacy.prepare("INSERT INTO analytics_runs VALUES ('demo',1,2,NULL)"),
+    legacy.prepare("INSERT INTO game_launches VALUES ('demo','/demo',60000)"),
+    legacy
+      .prepare("INSERT INTO site_reports VALUES ('demo',1,1,?)")
+      .bind('[["2026-01-02","open",3]]'),
+    legacy.prepare("INSERT INTO monitor_samples VALUES ('demo','live',1,NULL)"),
+  ]);
+  await applyTestMigrations(legacy, migrations.slice(4));
+  assert.deepEqual(await repo.listPublications(legacy), [
+    { ...first, id: "old", metrics: [metric] },
+  ]);
+  assert.deepEqual(await repo.gameHistory(legacy, "demo", "2026-01-02"), {
+    history: [
+      { day: "2026-01-02", fetched: 10, payload: [[1, "/demo", "Direct", 2]] },
+    ],
+    launches: [{ path: "/demo", launched: 60000 }],
+    last: { started: 1, finished: 2, error: null },
+  });
+  assert.deepEqual(await repo.siteByScope(legacy, "demo"), {
+    attempted: 1,
+    fetched: 1,
+    payload: [["2026-01-02", "open", 3]],
+  });
+  assert.deepEqual(await repo.recentSample(legacy, "demo", "live", 0), {
+    observed: 1,
+    payload: null,
+  });
+  await assert.rejects(
+    legacy
+      .prepare(
+        "INSERT INTO observations VALUES ('Web','absent','rate','2026-01-02',1,'%')",
+      )
+      .run(),
+    /FOREIGN KEY/,
+  );
+  await assert.rejects(
+    legacy.prepare("UPDATE analytics_days SET fetched='invalid'").run(),
+    /INTEGER/,
+  );
+});
