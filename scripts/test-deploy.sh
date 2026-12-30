@@ -7,7 +7,6 @@ cd "$work"
 mkdir -p node_modules/.bin
 cp "$root/wrangler.json" .
 
-# 外部サービスを呼ばず、配信スクリプト自身の停止位置と切り替え先を検証する。
 cat > terraform <<'SH'
 #!/usr/bin/env bash
 [[ "$1" == -chdir=infra/terraform ]] || exit 1

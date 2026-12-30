@@ -1,19 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# 直前の push だけでは、失敗やキャンセルで未配信になった変更を取りこぼす。
-base=${1:?Use full or a successful deployment SHA}
+last_successful_deploy=${1:?Use full or a successful deployment SHA}
 infrastructure=false
 migration=false
 worker=false
-if [[ "$base" == full ]] || ! git merge-base --is-ancestor "$base" HEAD; then
+if [[ "$last_successful_deploy" == full ]] || ! git merge-base --is-ancestor "$last_successful_deploy" HEAD; then
   infrastructure=true
   migration=true
   worker=true
 else
   paths=$(mktemp)
   trap 'rm -f "$paths"' EXIT
-  git diff --no-renames --name-only -z "$base" HEAD > "$paths"
+  git diff --no-renames --name-only -z "$last_successful_deploy" HEAD > "$paths"
   while IFS= read -r -d '' file; do
     case "$file" in
       *.md|infra/terraform/tests/*|infra/terraform/check.sh|scripts/test-*.sh) ;;

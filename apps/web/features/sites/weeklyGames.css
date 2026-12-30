@@ -49,7 +49,6 @@
   );
   overflow-anchor: none;
 }
-/* 固定部自身へのフォーカスでは、その固定部のための余白は不要。 */
 .weekly-scroll:has(thead :focus) {
   scroll-padding-top: 0;
 }

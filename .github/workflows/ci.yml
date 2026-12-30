@@ -89,7 +89,7 @@ jobs:
       actions: read
     uses: $/.github/workflows/ci-github-workflows.yml
 
-  # main の必須チェック名を維持し、検査が失敗・省略された場合も結果を返す。
+  # main のルールセットが必須チェック名として verify を参照する。
   verify:
     if: ${{ !cancelled() }}
     needs:
