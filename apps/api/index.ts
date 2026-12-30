@@ -1,3 +1,4 @@
+import { syncGoogle } from "./google.ts";
 import { sample } from "./monitor.ts";
 import { createRemoteJWKSet, jwtVerify, errors } from "jose";
 import { createApp } from "./app.ts";
@@ -29,6 +30,7 @@ const app = createApp(async (env, role, token) => {
 export default {
   fetch: app.fetch,
   async scheduled(event: { cron: string }, env: Bindings) {
+    if (event.cron === "37 */6 * * *") return syncGoogle(env);
     if (!env.ANALYTICS) return;
     switch (event.cron) {
       case "3,8,13,18,23,28,33,38,43,48,53,58 * * * *":
