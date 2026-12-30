@@ -1,3 +1,4 @@
+import { request } from "./request.ts";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import {
@@ -13,23 +14,6 @@ import { RefreshButton } from "../../components/RefreshButton.tsx";
 import { formatCount } from "../../formatCount.ts";
 
 const labels = { youtube: "YouTube", adsense: "AdSense" };
-async function request(path: string, body?: object) {
-  const response = await fetch("/api/google" + path, {
-    redirect: "error",
-    ...(body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {}),
-  });
-  if (!response.ok) throw Error();
-  if (response.status === 204) return;
-  const value: unknown = await response.json();
-  return value;
-}
-
 function DailyReport({ report }: { report: Report }) {
   if (!report.rows.length)
     return <p>集計期間に報告されたデータはありません。</p>;
