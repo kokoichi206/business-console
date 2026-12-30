@@ -90,6 +90,9 @@ label,
   justify-content: space-between;
 }
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   font-weight: 650;
   font-size: 19px;
   letter-spacing: -0.03em;
@@ -242,7 +245,12 @@ footer {
 }
 @media (max-width: 650px) {
   .brand {
+    gap: 6px;
     font-size: 16px;
+  }
+  .brand img {
+    width: 1.5em;
+    height: 1.5em;
   }
   nav {
     justify-content: space-between;
@@ -389,11 +397,14 @@ footer {
   }
 }
 @media (max-width: 360px) {
+  header {
+    margin-inline: -6px;
+  }
   header .line {
     gap: 0;
   }
   .brand {
-    font-size: 15px;
+    font-size: 14px;
   }
 }
 @media (forced-colors: active) {
