@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readCsv, ranges } from "../apps/web/csv.ts";
+import { readCsv, ranges } from "../apps/web/features/import/csv.ts";
 import { batch } from "@business-console/contracts/publications";
 void test("公開済みの許可項目だけを抽出する", () => {
   const data = readCsv(

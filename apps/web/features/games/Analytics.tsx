@@ -1,4 +1,4 @@
-import { compare } from "./features/games/compare.ts";
+import { compare } from "./compare.ts";
 import { useEffect, useState } from "react";
 import {
   jst,
