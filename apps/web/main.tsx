@@ -9,6 +9,7 @@ import {
 import "./style.css";
 import { usePage } from "./usePage.ts";
 import { Appearance } from "./components/Appearance.tsx";
+import { LiveStarts } from "./features/games/LiveStarts.tsx";
 import { Analytics } from "./features/games/Analytics.tsx";
 import { SiteEvents } from "./features/sites/SiteEvents.tsx";
 import { Import } from "./features/import/Import.tsx";
@@ -92,6 +93,7 @@ function Dashboard() {
             </button>
           </div>
         )}
+        {!preview && path === "/games" && <LiveStarts />}
         {!preview && (path === "/sites" || path === "/games") && (
           <PageComparison
             games={path === "/games"}

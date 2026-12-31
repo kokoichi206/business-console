@@ -34,3 +34,9 @@ export const snapshot = z.object({
   running: z.boolean(),
 });
 export type Snapshot = z.infer<typeof snapshot>;
+
+export const realtimeStarts = z.object({
+  fetched: z.int(),
+  counts: z.array(z.int().nonnegative()).length(30),
+});
+export type RealtimeStarts = z.infer<typeof realtimeStarts>;
