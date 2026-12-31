@@ -45,15 +45,37 @@ export type GameInterval = z.infer<typeof gameInterval>;
 export const gameIntervalRequest = z
   .object({
     minutes: gameInterval,
+    provisional: z.boolean().optional(),
+    current: z.boolean().optional(),
     end: z.int().positive().optional(),
   })
   .refine(
-    ({ minutes, end }) =>
-      end === undefined || (end + 9 * hour) % (Number(minutes) * 60000) === 0,
+    ({ minutes, end, provisional, current }) =>
+      (!current || (provisional && minutes !== "1440" && end === undefined)) &&
+      (end === undefined || (end + 9 * hour) % (Number(minutes) * 60000) === 0),
   );
 export type GameIntervalRequest = z.infer<typeof gameIntervalRequest>;
+const observedMinutes = z.int().positive().max(59).optional();
+const livePeriod = z.object({
+  covered: z.int().nonnegative(),
+  omitted: z.boolean(),
+  pages: z.array(
+    z.object({
+      path: z.string(),
+      views: z.int().nonnegative(),
+      peak: z.int().nonnegative(),
+    }),
+  ),
+});
+export type LivePeriod = z.infer<typeof livePeriod>;
 export const gameIntervalReport = z.object({
-  latest: z.int(),
+  live: z
+    .object({ recent: livePeriod, previous: livePeriod.optional() })
+    .optional(),
+  canOpenCurrent: z.boolean().optional(),
+  observedMinutes,
+  latestEnd: z.int().optional(),
+  latest: z.int().nullable(),
   end: z.int(),
   rows: pageRow.array(),
 });
@@ -68,11 +90,15 @@ export function intervalLength(interval: TrendInterval) {
 export const gameTrendRequest = z
   .object({
     interval: trendIntervals,
+    observedMinutes,
     end: z.int().positive(),
     event: z.string().min(1),
   })
   .refine(
-    ({ interval, end }) =>
+    ({ interval, end, observedMinutes }) =>
+      (observedMinutes === undefined ||
+        ((interval === "30" || interval === "60") &&
+          observedMinutes < Number(interval))) &&
       (end + 9 * hour) % Math.min(day, intervalLength(interval)) === 0,
   );
 export type GameTrendRequest = z.infer<typeof gameTrendRequest>;

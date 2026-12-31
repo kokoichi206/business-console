@@ -12,13 +12,14 @@ import type { Periods } from "./compareRows.ts";
 import "./gameTrends.css";
 
 type Selection = GameTrendRequest & {
+  comparable?: boolean;
   label: string;
   metric: 2 | 3;
   pinned: { path: string; pair: Periods | undefined }[];
 };
 
 export function GameTrendPanel(props: Selection) {
-  const { interval, end, event } = props;
+  const { interval, end, event, observedMinutes } = props;
   const [history, setHistory] = useState<GameTrendHistory>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -29,7 +30,7 @@ export function GameTrendPanel(props: Selection) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         redirect: "error",
-        body: JSON.stringify({ interval, end, event }),
+        body: JSON.stringify({ interval, end, event, observedMinutes }),
         signal: controller.signal,
       });
       if (!response.ok) throw Error();
@@ -41,7 +42,7 @@ export function GameTrendPanel(props: Selection) {
       if (!controller.signal.aborted) setFailed(true);
     });
     return () => controller.abort();
-  }, [interval, end, event, retry]);
+  }, [interval, end, event, observedMinutes, retry]);
   if (failed)
     return (
       <div role="alert">
@@ -79,8 +80,10 @@ function delta(value: Point, previous: Point) {
 
 export function GameTrends({
   history,
+  comparable = true,
   interval,
   end,
+  observedMinutes,
   label,
   metric,
   pinned,
@@ -117,7 +120,9 @@ export function GameTrends({
     const fraction = (e.clientX - bounds.left) / bounds.width;
     setCursor(Math.round(Math.max(0, Math.min(1, fraction)) * (length - 1)));
   }
-  const range = labelAt(start(cursor), duration);
+  const width =
+    observedMinutes === undefined ? duration : observedMinutes * 60000;
+  const range = labelAt(start(cursor), width);
   const span = {
     "30": "30 分ごと・12 時間",
     "60": "1 時間ごと・24 時間",
@@ -130,7 +135,10 @@ export function GameTrends({
         <h3>
           {label}の{metric === 2 ? "回数" : "人数"}の推移
         </h3>
-        <span>{span}</span>
+        <span>
+          {span}
+          {observedMinutes && " · 各区間の最初の " + observedMinutes + " 分"}
+        </span>
       </div>
       <div className="trend-cursor">
         <strong>{range}</strong>
@@ -154,7 +162,12 @@ export function GameTrends({
               <b>
                 {value === undefined ? "—" : formatCount(value) + " " + unit}
               </b>
-              <small>前区間比 {delta(value, values[cursor - 1])}</small>
+              <small>
+                前区間比{" "}
+                {cursor === length - 1 && !comparable
+                  ? "—"
+                  : delta(value, values[cursor - 1])}
+              </small>
             </figcaption>
             <div className="trend-plot">
               <div className="trend-axis">
@@ -171,7 +184,7 @@ export function GameTrends({
                   values
                     .map(
                       (n, i) =>
-                        labelAt(start(i), duration) +
+                        labelAt(start(i), width) +
                         (n === undefined
                           ? " 未報告"
                           : " " + formatCount(n) + " " + unit),

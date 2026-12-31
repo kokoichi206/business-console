@@ -268,3 +268,20 @@ void test("複数の接続を分離し更新の逆転や再接続前の書き戻
     { ...a, report: null, attempted: null, fetched: null },
   ]);
 });
+
+void test("ゲーム別の分単位の履歴を監視用の速報と分けて観測順に読む", async () => {
+  for (const observed of [30, 10, 20]) {
+    for (const scope of ["demo", "game-minutes:demo", "game-minutes:other"])
+      await repo.storeSample(
+        db,
+        { scope, observed, kind: "live", payload: "[]" },
+        0,
+      );
+  }
+  assert.deepEqual(
+    (await repo.gameMinuteSamples(db, "demo", 10, 30)).map(
+      (row) => row.observed,
+    ),
+    [10, 20],
+  );
+});

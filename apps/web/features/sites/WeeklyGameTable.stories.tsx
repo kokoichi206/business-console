@@ -61,3 +61,27 @@ export const HalfHour = meta.story({
   name: "30 分ごとの比較",
   args: { interval: "30", requested: "level_start" },
 });
+
+export const Provisional = meta.story({
+  name: "ゲーム別の速報と未報告のイベント",
+  args: {
+    interval: "60",
+    requested: null,
+    rows: [],
+    live: {
+      recent: {
+        covered: 60,
+        omitted: false,
+        pages: [
+          { path: "/forest/", views: 62, peak: 8 },
+          { path: "/moon/", views: 46, peak: 11 },
+        ],
+      },
+      previous: {
+        covered: 60,
+        omitted: false,
+        pages: [{ path: "/forest/", views: 40, peak: 7 }],
+      },
+    },
+  },
+});

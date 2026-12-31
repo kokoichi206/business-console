@@ -1,5 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { and, desc, eq, gte, lt, lte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, lte } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { sites, samples } from "./schema.ts";
 
@@ -75,4 +75,25 @@ export function recentSample(
     .orderBy(desc(samples.observed))
     .limit(1)
     .get();
+}
+
+export function gameMinuteSamples(
+  binding: D1Database,
+  scope: string,
+  start: number,
+  end: number,
+) {
+  return drizzle(binding)
+    .select({ observed: samples.observed, payload: samples.payload })
+    .from(samples)
+    .where(
+      and(
+        eq(samples.scope, "game-minutes:" + scope),
+        eq(samples.kind, "live"),
+        gte(samples.observed, start),
+        lt(samples.observed, end),
+      ),
+    )
+    .orderBy(asc(samples.observed))
+    .all();
 }

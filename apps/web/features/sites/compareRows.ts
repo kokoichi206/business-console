@@ -1,7 +1,17 @@
 import type { PageRow } from "@business-console/contracts/site-events";
 
-export type Periods = { recent?: PageRow; previous?: PageRow };
-export function compareRows(rows: PageRow[]) {
+export type TableRow =
+  | PageRow
+  | [
+      path: string,
+      event: "page_view",
+      views: number,
+      peak: number,
+      side: "recent" | "previous",
+      source: "live",
+    ];
+export type Periods = { recent?: TableRow; previous?: TableRow };
+export function compareRows(rows: TableRow[]) {
   const byPath = new Map<string, Map<string, Periods>>();
   for (const row of rows) {
     const [path, event, , , period] = row;

@@ -45,3 +45,15 @@ const meta = preview.meta({
   },
 });
 export const Daily = meta.story({ name: "日別の比較と欠測" });
+
+export const Partial = meta.story({
+  name: "途中経過を各時間の同じ分数で比較",
+  args: {
+    interval: "60",
+    observedMinutes: 18,
+    history: Array.from({ length: 22 }, (_, i): GameTrendHistory[number] => [
+      ["/forest/", i + 1, 1],
+      ["/moon/", 23 - i, 2],
+    ]),
+  },
+});

@@ -2,33 +2,47 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { z } from "zod";
 import type {
   GameInterval,
+  GameIntervalReport,
   PageRow,
 } from "@business-console/contracts/site-events";
 import { Choice } from "../../components/Choice.tsx";
 import { formatCount } from "../../formatCount.ts";
-import { compareRows, type Periods } from "./compareRows.ts";
+import { compareRows, type Periods, type TableRow } from "./compareRows.ts";
 import { eventColumns, rankPaths, type EventColumn } from "./weeklyGames.ts";
 import { GameTrendPanel } from "./GameTrends.tsx";
 import "./weeklyGames.css";
 
 function EventValue({
+  comparable,
   pair,
   metric,
   previousLabel,
 }: {
   previousLabel: string;
+  comparable: boolean;
   pair: Periods | undefined;
   metric: 2 | 3;
 }) {
   const now = pair?.recent?.[metric],
     before = pair?.previous?.[metric];
   const delta =
-    now !== undefined && before !== undefined ? now - before : undefined;
+    comparable && now !== undefined && before !== undefined
+      ? now - before
+      : undefined;
   return (
     <td>
       <b>{now === undefined ? "—" : formatCount(now)}</b>
+      {pair?.recent?.[5] && metric === 2 && (
+        <small>1 分最多 {formatCount(pair.recent[3])} 人</small>
+      )}
+      {pair?.recent?.[5] && metric === 3 && <small>1 分最多</small>}
       <small>
         {previousLabel} {before === undefined ? "—" : formatCount(before)}
+        {before !== undefined &&
+          metric === 3 &&
+          (pair?.previous?.[5]
+            ? "（1 分最多）"
+            : pair?.recent?.[5] && "（区間全体）")}
         {delta !== undefined && (
           <span>
             （{delta > 0 ? "+" : ""}
@@ -41,6 +55,7 @@ function EventValue({
 }
 
 function PathDetail({
+  comparable,
   previousLabel,
   comparisonSuffix,
   path,
@@ -51,6 +66,7 @@ function PathDetail({
   comparisonSuffix: string;
   previousLabel: string;
   path: string;
+  comparable: boolean;
   events: Map<string, Periods>;
   columns: EventColumn[];
   close: () => void;
@@ -90,11 +106,13 @@ function PathDetail({
                     {label}
                   </th>
                   <EventValue
+                    comparable={comparable}
                     previousLabel={previousLabel}
                     pair={events.get(name)}
                     metric={2}
                   />
                   <EventValue
+                    comparable={comparable}
                     previousLabel={previousLabel}
                     pair={events.get(name)}
                     metric={3}
@@ -115,17 +133,30 @@ export type EventOrder = {
 };
 
 export function GameEventTable({
-  rows,
+  rows: regular,
+  live,
   end,
   interval,
+  observedMinutes,
   requested,
   ascending,
   select,
 }: EventOrder & {
   rows: PageRow[];
+  live?: GameIntervalReport["live"];
   end: number;
   interval: GameInterval | "week";
+  observedMinutes?: number | undefined;
 }) {
+  const rows: TableRow[] = [...regular];
+  const width = observedMinutes ?? (interval === "60" ? 60 : 30);
+  const comparable =
+    !live ||
+    (live.recent.covered === width && live.previous?.covered === width);
+  for (const side of ["recent", "previous"] as const) {
+    for (const { path, views, peak } of live?.[side]?.pages ?? [])
+      rows.push([path, "page_view", views, peak, side, "live"]);
+  }
   const previousLabel =
     interval === "week" ? "前週" : interval === "1440" ? "前日" : "前区間";
   const comparison = {
@@ -149,8 +180,12 @@ export function GameEventTable({
   const scroll = useRef<HTMLDivElement>(null);
   const pinPrefix = useId();
   const focusPath = useRef<string>(undefined);
-  const columns = eventColumns([...new Set(rows.map((r) => r[1]))].sort());
-  const preferred = requested ?? "level_start";
+  const names = new Set(rows.map((r) => r[1]));
+  if (live)
+    for (const name of ["page_view", "level_start", "level_end", "share"])
+      names.add(name);
+  const columns = eventColumns([...names].sort());
+  const preferred = requested ?? (live ? "page_view" : "level_start");
   const current = columns.find((c) => c.name === preferred) ?? columns[0];
   useLayoutEffect(() => {
     scroll.current?.scrollTo(0, 0);
@@ -173,7 +208,7 @@ export function GameEventTable({
     observer.observe(container);
     observer.observe(pinnedRows);
     return () => observer.disconnect();
-  }, [Boolean(current)]);
+  }, [Boolean(current) && rows.length > 0]);
 
   useLayoutEffect(() => {
     if (focusPath.current) {
@@ -183,6 +218,12 @@ export function GameEventTable({
   }, [pins, pinPrefix]);
 
   if (!current) return <p>期間内の記録はありません。</p>;
+  if (live && !rows.length)
+    return (
+      <p>
+        この時間帯の速報はまだありません。「未確定値を含む」をオフにすると、通常集計が届いた区間を確認できます。
+      </p>
+    );
   const groups = [...Map.groupBy(columns, (c) => c.group)];
   const visible = [
     current,
@@ -232,6 +273,7 @@ export function GameEventTable({
         </th>
         {visible.map(({ name }) => (
           <EventValue
+            comparable={comparable}
             previousLabel={previousLabel}
             key={name}
             pair={events.get(name)}
@@ -254,7 +296,7 @@ export function GameEventTable({
           name={comparison + "の単位"}
           choices={[
             ["count", "回数"],
-            ["users", "人数"],
+            ["users", live ? "人数（1 分最多）" : "人数"],
           ]}
           value={unit}
           onChange={setUnit}
@@ -363,7 +405,9 @@ export function GameEventTable({
         </table>
       </div>
       <p>
-        「—」は集計行なし。人数は期間内にそのパスでイベントを起こしたユーザー数です。
+        {live
+          ? "「—」は未報告です。取得元が違う場合や未取得の時間がある場合は増減を表示しません。"
+          : "「—」は集計行なし。人数は期間内にそのパスでイベントを起こしたユーザー数です。"}
       </p>
       {fixed.length > 0 ? (
         <div
@@ -373,18 +417,31 @@ export function GameEventTable({
           aria-label="固定したゲームの推移"
           ref={trendRegion}
         >
-          <GameTrendPanel
-            key={JSON.stringify([interval, end, current.name])}
-            interval={interval}
-            end={end}
-            label={current.label}
-            event={current.name}
-            metric={metric}
-            pinned={fixed.map(({ path, events }) => ({
-              path,
-              pair: events.get(current.name),
-            }))}
-          />
+          {live && metric === 3 ? (
+            <p>
+              速報の最大人数は通常集計の人数と比較できません。「回数」で推移を確認できます。
+            </p>
+          ) : (
+            <GameTrendPanel
+              key={JSON.stringify([
+                interval,
+                end,
+                current.name,
+                observedMinutes,
+              ])}
+              comparable={comparable}
+              interval={interval}
+              observedMinutes={observedMinutes}
+              end={end}
+              label={current.label}
+              event={current.name}
+              metric={metric}
+              pinned={fixed.map(({ path, events }) => ({
+                path,
+                pair: events.get(current.name),
+              }))}
+            />
+          )}
         </div>
       ) : (
         <small>
@@ -393,6 +450,7 @@ export function GameEventTable({
       )}
       {detail && events && (
         <PathDetail
+          comparable={comparable}
           comparisonSuffix={comparisonSuffix}
           previousLabel={previousLabel}
           path={detail}
