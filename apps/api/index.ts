@@ -1,3 +1,4 @@
+import { syncAudience } from "./audience.ts";
 import { syncPages } from "./pages.ts";
 import { syncGoogle } from "./google.ts";
 import { publishPopularity } from "./popularity.ts";
@@ -50,9 +51,15 @@ export default {
       case "6,21,36,51 * * * *":
         await sample(env, "bite");
         return;
-      case "55 * * * *":
-        await sample(env, "booth");
+      case "55 * * * *": {
+        const results = await Promise.allSettled([
+          sample(env, "booth"),
+          syncAudience(env),
+        ]);
+        if (results.some((r) => r.status === "rejected"))
+          throw Error("Hourly audience or shop sync failed");
         return;
+      }
       case "17 * * * *":
         break;
       default:

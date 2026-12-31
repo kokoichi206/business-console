@@ -40,3 +40,28 @@ export const realtimeStarts = z.object({
   counts: z.array(z.int().nonnegative()).length(30),
 });
 export type RealtimeStarts = z.infer<typeof realtimeStarts>;
+
+const people = z.int().nonnegative();
+const audienceCounts = z.object({ active: people, total: people });
+export const dailyAudience = z.object({
+  site: audienceCounts,
+  returning: audienceCounts.nullable(),
+  firstSession: audienceCounts.nullable(),
+  players: audienceCounts.nullable(),
+  games: z.array(
+    audienceCounts.extend({
+      path: z.string().min(1),
+      unionYesterday: people.nullable(),
+      unionWeekAgo: people.nullable(),
+    }),
+  ),
+});
+export type DailyAudience = z.infer<typeof dailyAudience>;
+export const audienceHistory = z.array(
+  z.object({
+    day: z.iso.date(),
+    fetched: z.int(),
+    payload: dailyAudience,
+  }),
+);
+export type AudienceHistory = z.infer<typeof audienceHistory>;

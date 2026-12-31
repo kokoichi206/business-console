@@ -15,6 +15,13 @@
       "when": 1798604771526,
       "tag": "0005_google_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798731510044,
+      "tag": "0006_audience_days",
+      "breakpoints": true
     }
   ]
 }

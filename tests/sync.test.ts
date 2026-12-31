@@ -1,4 +1,4 @@
-import { gameHistory, siteByScope } from "@business-console/db";
+import { gameHistory, siteByScope, readAudience } from "@business-console/db";
 import { applyTestMigrations } from "@business-console/db/testing";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
@@ -45,6 +45,63 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
         if (req.url === "https://oauth2.googleapis.com/token")
           return Response.json({ access_token: "dummy" });
         const requestBody: unknown = await req.clone().json();
+        if (JSON.stringify(requestBody).includes("activeUsers")) {
+          const q = z
+            .object({
+              dimensions: z.array(z.object({ name: z.string() })),
+              dimensionFilter: z.object({
+                andGroup: z.object({
+                  expressions: z.array(
+                    z.object({
+                      filter: z.object({
+                        fieldName: z.string(),
+                        inListFilter: z
+                          .object({ values: z.array(z.string()) })
+                          .optional(),
+                      }),
+                    }),
+                  ),
+                }),
+              }),
+            })
+            .parse(requestBody);
+          const dims = q.dimensions.map((d) => d.name).join();
+          const filters = q.dimensionFilter.andGroup.expressions.map(
+            (e) => e.filter,
+          );
+          const dates = filters.find((f) => f.fieldName === "date")
+            ?.inListFilter?.values;
+          if (dims === "pagePath") {
+            assert.deepEqual(dates, ["20261201", "20261208"]);
+            assert.match(JSON.stringify(requestBody), /level_start/);
+          }
+          const cells =
+            dims === "date"
+              ? [["20261201"], ["20261208"]]
+              : dims === "date,pagePath"
+                ? [
+                    ["20261201", "/a"],
+                    ["20261208", "/a"],
+                  ]
+                : dims === "pagePath"
+                  ? [["/a"]]
+                  : [
+                      ["20261208", "returning"],
+                      ["20261208", ""],
+                      ["20261208", "(not set)"],
+                    ];
+          return Response.json({
+            metadata: { timeZone: "Asia/Tokyo", subjectToThresholding: bad },
+            rowCount: cells.length,
+            rows: cells.map((row) => ({
+              dimensionValues: row.map((value) => ({ value })),
+              metricValues: [
+                { value: "5" },
+                { value: dims === "pagePath" ? "14" : "10" },
+              ],
+            })),
+          });
+        }
         if (
           z
             .object({ metrics: z.array(z.unknown()).length(2) })
@@ -137,6 +194,28 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
     const db = await mf.getD1Database("DB");
     await applyTestMigrations(db);
     const worker = await mf.getWorker();
+    const scope = config.property + "@" + config.host;
+    const hourly = () => worker.scheduled({ cron: "55 * * * *" });
+    assert.equal((await hourly()).outcome, "exception");
+    assert.deepEqual(await readAudience(db, scope, ""), []);
+    bad = false;
+    assert.equal((await hourly()).outcome, "ok");
+    const audience = await readAudience(db, scope, "");
+    assert.equal(audience.length, 2);
+    assert.deepEqual(audience[1]?.payload.games, [
+      {
+        path: "/a",
+        active: 5,
+        total: 10,
+        unionYesterday: null,
+        unionWeekAgo: 14,
+      },
+    ]);
+    assert.equal(audience[1]?.payload.returning?.active, 5);
+    assert.equal(audience[0]?.payload.returning, null);
+    bad = true;
+    assert.equal((await hourly()).outcome, "exception");
+    assert.deepEqual(await readAudience(db, scope, ""), audience);
     const run = async () => {
       calls = 0;
       const task = worker.scheduled({ cron: "17 * * * *" });
