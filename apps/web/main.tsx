@@ -9,6 +9,8 @@ import {
 import "./style.css";
 import { usePage } from "./usePage.ts";
 import { Appearance } from "./components/Appearance.tsx";
+import { Audience } from "./features/games/Audience.tsx";
+import { Choice } from "./components/Choice.tsx";
 import { LiveStarts } from "./features/games/LiveStarts.tsx";
 import { Analytics } from "./features/games/Analytics.tsx";
 import { SiteEvents } from "./features/sites/SiteEvents.tsx";
@@ -28,6 +30,8 @@ function Dashboard() {
   });
   const preview =
     path === "/import" || path === "/connections" ? null : temporary;
+  const audience =
+    !preview && path === "/games" && query.get("gamesView") === "audience";
   const posts = preview ?? stored;
   useEffect(() => {
     async function load() {
@@ -93,8 +97,21 @@ function Dashboard() {
             </button>
           </div>
         )}
-        {!preview && path === "/games" && <LiveStarts />}
-        {!preview && (path === "/sites" || path === "/games") && (
+        {!preview && path === "/games" && (
+          <>
+            <Choice
+              name="ゲームの表示"
+              choices={[
+                ["activity", "行動"],
+                ["audience", "DAU・再訪"],
+              ]}
+              value={audience ? "audience" : "activity"}
+              onChange={(v) => filter("gamesView", v)}
+            />
+            {audience ? <Audience /> : <LiveStarts />}
+          </>
+        )}
+        {!preview && !audience && (path === "/sites" || path === "/games") && (
           <PageComparison
             games={path === "/games"}
             query={query}
@@ -103,7 +120,7 @@ function Dashboard() {
         )}
         {!preview && path === "/videos" && <Videos {...{ query, filter }} />}
         <Analytics
-          visible={!preview && (path === "/" || path === "/games")}
+          visible={!preview && !audience && (path === "/" || path === "/games")}
           query={query}
           filter={filter}
         />
@@ -122,7 +139,7 @@ function Dashboard() {
           <Import existing={posts} />
         ) : (
           <>
-            {(path === "/" || path === "/games") && (
+            {!audience && (path === "/" || path === "/games") && (
               <ImportedGames games={games} query={query} filter={filter} />
             )}
             {(path === "/" || path === "/posts") && (

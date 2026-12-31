@@ -1,0 +1,31 @@
+main > .choice {
+  width: fit-content;
+  margin-top: 22px;
+}
+.audience-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  column-gap: 16px;
+}
+.audience h3 {
+  padding: 24px 0 10px;
+  overflow-wrap: anywhere;
+}
+.audience-paths {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 3px;
+}
+.audience-paths button {
+  white-space: nowrap;
+  font-size: 14px;
+}
+.audience-paths [aria-pressed="true"] {
+  color: var(--action);
+  background: var(--selected);
+  border-color: currentColor;
+}
+.audience figure {
+  min-width: 0;
+}
