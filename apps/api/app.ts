@@ -14,6 +14,7 @@ import {
   latestObservation,
 } from "@business-console/db";
 import { google } from "./google.ts";
+import { fetchRealtimeStarts } from "./realtimeStarts.ts";
 import { recent } from "./monitor.ts";
 import type { D1Database } from "@cloudflare/workers-types";
 import { loadSites, syncSites } from "./siteEvents.ts";
@@ -116,6 +117,9 @@ export function createApp(
     await task;
     return c.body(null, 204);
   });
+  app.post("/api/analytics/realtime", async (c) =>
+    c.json(c.env.ANALYTICS ? await fetchRealtimeStarts(c.env) : null),
+  );
   app.post("/api/analytics/sync", async (c) => {
     if (!c.env.ANALYTICS) return c.body(null, 503);
     const task = sync(c.env);
