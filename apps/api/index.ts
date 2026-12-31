@@ -1,6 +1,7 @@
 import { syncPages } from "./pages.ts";
 import { syncGoogle } from "./google.ts";
 import { publishPopularity } from "./popularity.ts";
+import { saveGameMinutes } from "./gameMinutes.ts";
 import { sample } from "./monitor.ts";
 import { createRemoteJWKSet, jwtVerify, errors } from "jose";
 import { createApp } from "./app.ts";
@@ -36,8 +37,14 @@ export default {
     if (!env.ANALYTICS) return;
     switch (event.cron) {
       case "3,8,13,18,23,28,33,38,43,48,53,58 * * * *": {
-        const live = await sample(env, "live");
-        if (live) await publishPopularity(env, live);
+        const results = await Promise.allSettled([
+          sample(env, "live").then(async (live) => {
+            if (live) await publishPopularity(env, live);
+          }),
+          saveGameMinutes(env),
+        ]);
+        if (results.some((result) => result.status === "rejected"))
+          throw Error("Game monitor sync failed");
         return;
       }
       case "6,21,36,51 * * * *":
