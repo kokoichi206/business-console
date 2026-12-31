@@ -23,7 +23,7 @@ const report = z.object({
       }),
     )
     .default([]),
-  totals: z.tuple([z.object({ metricValues: count })]),
+  totals: z.tuple([z.object({ metricValues: count.optional() })]),
 });
 
 export function readRealtimeStarts(raw: unknown, fetched: number) {
@@ -35,10 +35,14 @@ export function readRealtimeStarts(raw: unknown, fetched: number) {
     { length: 30 },
     (_, i) => byMinute.get(29 - i) ?? 0,
   );
+  // 該当イベントがないとき、GA4 は合計行を空のオブジェクトで返す。
+  const total = totals[0].metricValues?.[0].value;
   if (
     byMinute.size !== rowCount ||
     rows.length !== rowCount ||
-    counts.reduce((sum, n) => sum + n, 0) !== totals[0].metricValues[0].value
+    (total === undefined
+      ? rowCount !== 0
+      : counts.reduce((sum, n) => sum + n, 0) !== total)
   )
     throw Error("incomplete realtime report");
   return realtimeStarts.parse({ fetched, counts });
