@@ -52,12 +52,15 @@ export default {
         await sample(env, "bite");
         return;
       case "55 * * * *": {
-        const results = await Promise.allSettled([
+        const [shop, audience] = await Promise.allSettled([
           sample(env, "booth"),
           syncAudience(env),
         ]);
-        if (results.some((r) => r.status === "rejected"))
-          throw Error("Hourly audience or shop sync failed");
+        const failures = [];
+        if (shop.status === "rejected") failures.push("shop");
+        if (audience.status === "rejected") failures.push("audience");
+        if (failures.length)
+          throw Error("Hourly sync failed: " + failures.join(", "));
         return;
       }
       case "17 * * * *":

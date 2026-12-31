@@ -22,7 +22,7 @@ import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { loadSites, syncSites } from "./siteEvents.ts";
 import { connection, load, sync } from "./analytics.ts";
 import { syncAudience } from "./audience.ts";
-import { dateKey, day, launch } from "@business-console/contracts/analytics";
+import { launch } from "@business-console/contracts/analytics";
 import { createMiddleware } from "hono/factory";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -68,7 +68,7 @@ export function createApp(
     c.json(c.env.ANALYTICS ? await load(c.env) : null),
   );
   const audience = (env: Bindings) =>
-    readAudience(env.DB, connection(env).scope, dateKey(Date.now() - 34 * day));
+    readAudience(env.DB, connection(env).scope);
   app.get("/api/analytics/audience", async (c) =>
     c.json(c.env.ANALYTICS ? await audience(c.env) : null),
   );

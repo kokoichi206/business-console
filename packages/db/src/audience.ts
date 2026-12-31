@@ -1,5 +1,5 @@
 import type { D1Database } from "@cloudflare/workers-types";
-import { and, eq, gte, lt, sql } from "drizzle-orm";
+import { desc, eq, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {
   audienceHistory,
@@ -30,20 +30,16 @@ export function audienceDates(binding: D1Database, scope: string) {
     .all();
 }
 
-export async function readAudience(
-  binding: D1Database,
-  scope: string,
-  since: string,
-) {
-  return audienceHistory.parse(
-    await drizzle(binding)
-      .select({
-        day: table.day,
-        fetched: table.fetched,
-        payload: table.payload,
-      })
-      .from(table)
-      .where(and(eq(table.scope, scope), gte(table.day, since)))
-      .orderBy(table.day),
-  );
+export async function readAudience(binding: D1Database, scope: string) {
+  const latest = await drizzle(binding)
+    .select({
+      day: table.day,
+      fetched: table.fetched,
+      payload: table.payload,
+    })
+    .from(table)
+    .where(eq(table.scope, scope))
+    .orderBy(desc(table.day))
+    .limit(28 + 7);
+  return audienceHistory.parse(latest.reverse());
 }

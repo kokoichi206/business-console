@@ -15,7 +15,7 @@ const gaDate = z
   .regex(/^\d{8}$/)
   .transform((d) => d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6))
   .pipe(z.iso.date());
-const path = z.string().min(1);
+const path = z.string();
 const siteDims = z.tuple([gaDate]);
 const playerDims = z.tuple([gaDate, path]);
 const visitDims = z.tuple([
@@ -122,7 +122,9 @@ export async function syncAudience(env: Bindings) {
   }
   const rows: AudienceHistory = [];
   for (const date of dates) {
-    const today = played.filter((r) => r.date === date);
+    const today = played.filter(
+      (r) => r.date === date && r.path.startsWith("/"),
+    );
     const [yesterday, weekAgo] = await Promise.all([
       union(date, 1),
       union(date, 7),

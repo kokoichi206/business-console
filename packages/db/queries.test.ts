@@ -210,7 +210,7 @@ void test("移行前の 4 本で保存した行を後続のマイグレーショ
     payload: [],
   });
   await applyTestMigrations(legacy, migrations.slice(5));
-  assert.deepEqual(await repo.readAudience(legacy, "other", ""), []);
+  assert.deepEqual(await repo.readAudience(legacy, "other"), []);
   await repo.saveDay(legacy, {
     scope: "other",
     day: "2026-01-02",
@@ -322,7 +322,39 @@ void test("日別の利用者はホストごとに保存し遅れて終わった
   };
   await repo.saveAudience(db, "a", [corrected]);
   await repo.saveAudience(db, "a", [first]);
-  assert.deepEqual(await repo.readAudience(db, "a", day), [corrected]);
-  assert.deepEqual(await repo.readAudience(db, "b", day), [first]);
+  assert.deepEqual(await repo.readAudience(db, "a"), [
+    { ...first, day: "2026-12-24" },
+    corrected,
+  ]);
+  assert.deepEqual(await repo.readAudience(db, "b"), [first]);
   assert.equal((await repo.audienceDates(db, "a")).length, 2);
+});
+
+void test("当日未反映でも最新の保存日から 28 日と比較用の 7 日を返す", async () => {
+  const dates = Array.from({ length: 36 }, (_, i) =>
+    new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+  );
+  for (let i = 0; i < dates.length; i += 9) {
+    await repo.saveAudience(
+      db,
+      "lag",
+      dates
+        .slice(i, i + 9)
+        .map((day) => ({
+          day,
+          fetched: 1,
+          payload: {
+            site: { active: 1, total: 1 },
+            returning: null,
+            firstSession: null,
+            players: null,
+            games: [],
+          },
+        })),
+    );
+  }
+  assert.deepEqual(
+    (await repo.readAudience(db, "lag")).map((row) => row.day),
+    dates.slice(1),
+  );
 });

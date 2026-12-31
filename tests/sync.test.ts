@@ -82,9 +82,11 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
                 ? [
                     ["20261201", "/a"],
                     ["20261208", "/a"],
+                    ["20261208", ""],
+                    ["20261208", "(not set)"],
                   ]
                 : dims === "pagePath"
-                  ? [["/a"]]
+                  ? [["/a"], [""], ["(not set)"]]
                   : [
                       ["20261208", "returning"],
                       ["20261208", ""],
@@ -197,10 +199,10 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
     const scope = config.property + "@" + config.host;
     const hourly = () => worker.scheduled({ cron: "55 * * * *" });
     assert.equal((await hourly()).outcome, "exception");
-    assert.deepEqual(await readAudience(db, scope, ""), []);
+    assert.deepEqual(await readAudience(db, scope), []);
     bad = false;
     assert.equal((await hourly()).outcome, "ok");
-    const audience = await readAudience(db, scope, "");
+    const audience = await readAudience(db, scope);
     assert.equal(audience.length, 2);
     assert.deepEqual(audience[1]?.payload.games, [
       {
@@ -215,7 +217,7 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
     assert.equal(audience[0]?.payload.returning, null);
     bad = true;
     assert.equal((await hourly()).outcome, "exception");
-    assert.deepEqual(await readAudience(db, scope, ""), audience);
+    assert.deepEqual(await readAudience(db, scope), audience);
     const run = async () => {
       calls = 0;
       const task = worker.scheduled({ cron: "17 * * * *" });
