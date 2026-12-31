@@ -29,6 +29,15 @@ void test("開始速報を古い分から並べ、欠落した集計を拒否す
     Array(30).fill(0),
   );
 });
+void test("直近 30 分に該当イベントがないときだけ GA4 の空の合計行を受け入れる", () => {
+  const empty = { totals: [{}] };
+  assert.deepEqual(readRealtimeStarts(empty, 100).counts, Array(30).fill(0));
+  assert.throws(() => readRealtimeStarts({ ...empty, rowCount: 1 }, 100));
+  assert.throws(() =>
+    readRealtimeStarts({ ...empty, rowCount: 1, rows: [row("00", "0")] }, 100),
+  );
+  assert.throws(() => readRealtimeStarts({}, 100));
+});
 void test("本人の同一オリジンから直近 30 分の開始回数だけを取得する", async (t) => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const ANALYTICS = JSON.stringify({
