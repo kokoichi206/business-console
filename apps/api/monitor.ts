@@ -20,28 +20,58 @@ const realtimeMetrics = z
     activeUsers: users.value,
     screenPageViews: views.value,
   }));
+const range = z.object({ value: z.enum(["short", "long"]) });
+const totalRow = z.union([
+  z.object({
+    dimensionValues: z.tuple([cell, range]),
+    metricValues: realtimeMetrics,
+  }),
+  z.strictObject({}).transform(() => null),
+]);
 const realtime = z.object({
   rowCount: z.int().nonnegative().default(0),
   rows: z
     .array(
       z.object({
-        dimensionValues: z.tuple([cell]),
+        dimensionValues: z.tuple([cell, range]),
         metricValues: realtimeMetrics,
       }),
     )
     .default([]),
-  totals: z.tuple([z.object({ metricValues: realtimeMetrics })]),
+  totals: z.tuple([totalRow, totalRow]),
 });
 export function realtimeSummary(value: unknown) {
   const { rowCount, rows, totals } = realtime.parse(value);
-  if (rowCount !== rows.length) throw Error("Partial realtime data");
+  // 複数の期間を指定した GA4 の rowCount は、期間ごとの行数を表す。
+  const short = new Map<string, number>();
+  const long = new Map<
+    string,
+    { activeUsers: number; screenPageViews: number }
+  >();
+  for (const row of rows) {
+    const [title, period] = row.dimensionValues;
+    if (period.value === "short")
+      short.set(title.value, row.metricValues.activeUsers);
+    else long.set(title.value, row.metricValues);
+  }
+  const total = totals.find((r) => r?.dimensionValues[1].value === "long");
+  // 該当のない期間は合計が空オブジェクトになり、その期間のタイトル行も返らない。
+  const hasShort = totals.some((r) => r?.dimensionValues[1].value === "short");
+  if (
+    (rowCount > 0 && !total) ||
+    rows.length !== short.size + long.size ||
+    short.size !== (hasShort ? rowCount : 0) ||
+    long.size !== rowCount ||
+    [...short.keys()].some((t) => !long.has(t))
+  )
+    throw Error("Partial realtime data");
   return {
-    minutes: 30,
-    all: totals[0].metricValues,
-    byTitle: rows.map((r) => ({
-      title: r.dimensionValues[0].value,
-      ...r.metricValues,
-    })),
+    summary: {
+      minutes: 30,
+      all: total?.metricValues ?? { activeUsers: 0, screenPageViews: 0 },
+      byTitle: [...long].map(([title, metrics]) => ({ title, ...metrics })),
+    },
+    short: Object.fromEntries(short),
   };
 }
 const report = z.object({
@@ -127,6 +157,10 @@ async function live(c: Config) {
     await post(
       endpoint(c) + ":runRealtimeReport",
       JSON.stringify({
+        minuteRanges: [
+          { name: "long", startMinutesAgo: 29, endMinutesAgo: 0 },
+          { name: "short", startMinutesAgo: 5, endMinutesAgo: 1 },
+        ],
         dimensions: [{ name: "unifiedScreenName" }],
         metrics: [{ name: "activeUsers" }, { name: "screenPageViews" }],
         metricAggregations: ["TOTAL"],
@@ -311,6 +345,10 @@ export async function sample(env: Bindings, kind: Kind) {
         : kind === "bite"
           ? await bite(c, c.monitor.start, dateKey(now))
           : await booth(c, c.monitor.booth, dateKey(now));
+    if ("summary" in result) {
+      payload = JSON.stringify(result.summary);
+      return { now, summary: result.summary, short: result.short };
+    }
     payload = JSON.stringify(result);
   } finally {
     await storeSample(

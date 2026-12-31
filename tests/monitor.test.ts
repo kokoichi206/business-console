@@ -48,16 +48,38 @@ void test("回答件数で重み付けした割合の中央値と平均を求め
   assert.throws(() => percentStats(new Map([["101%", 1]])));
 });
 void test("タイトルを合算せず全体のアクティブユーザーを使う", () => {
-  const r = realtimeSummary({
-    rowCount: 2,
-    totals: [{ metricValues: [v("5"), v("7")] }],
-    rows: ["one", "(other)"].map((title) => ({
-      dimensionValues: [v(title)],
-      metricValues: [v("3"), v("4")],
-    })),
+  const total = (range: string) => ({
+    dimensionValues: [v("RESERVED_TOTAL"), v(range)],
+    metricValues: [v(range === "long" ? "5" : "2"), v("7")],
   });
-  assert.equal(r.all.activeUsers, 5);
-  assert.equal(r.byTitle[1]?.title, "(other)");
+  const rows = ["one", "(other)"].map((title) => ({
+    dimensionValues: [v(title), v("long")],
+    metricValues: [v("3"), v("4")],
+  }));
+  const raw = {
+    rowCount: 2,
+    totals: [total("short"), total("long")],
+    rows: [
+      ...rows,
+      ...["one", "(other)"].map((title) => ({
+        dimensionValues: [v(title), v("short")],
+        metricValues: [v("1"), v("1")],
+      })),
+    ],
+  };
+  const r = realtimeSummary(raw);
+  assert.equal(r.summary.all.activeUsers, 5);
+  assert.equal(r.summary.byTitle[1]?.title, "(other)");
+  assert.equal(r.short.one, 1);
+  assert.throws(() => realtimeSummary({ ...raw, rows: raw.rows.slice(1) }));
+  assert.deepEqual(
+    realtimeSummary({ rowCount: 2, totals: [total("long"), {}], rows }).short,
+    {},
+  );
+  assert.equal(
+    realtimeSummary({ totals: [{}, {}] }).summary.all.activeUsers,
+    0,
+  );
 });
 void test("店舗と商品を限定して言語別の表示をまとめ URL の他の値を渡さない", () => {
   const rows = [

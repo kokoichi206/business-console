@@ -60,3 +60,10 @@ output "client_secret" {
   value     = cloudflare_zero_trust_access_service_token.agent.client_secret
   sensitive = true
 }
+
+resource "cloudflare_r2_bucket" "popularity" {
+  account_id = var.account_id
+  name       = "game-popularity-v1"
+  location   = "apac"
+  lifecycle { prevent_destroy = true }
+}

@@ -57,3 +57,15 @@ run "isolate_dashboard_and_agent" {
     error_message = "管理画面は本人だけに許可し、サービス用トークンの適用範囲を /agent/* に限定してください。"
   }
 }
+
+run "separate_popularity_bucket" {
+  command = plan
+
+  assert {
+    condition = (
+      cloudflare_r2_bucket.popularity.account_id == var.account_id &&
+      cloudflare_r2_bucket.popularity.name == "game-popularity-v1"
+    )
+    error_message = "人気度は配信先と同じアカウントの専用バケットに保存してください。"
+  }
+}
