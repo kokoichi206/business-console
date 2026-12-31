@@ -221,10 +221,26 @@ export function PageComparison({
   const interval =
     choice === "day" || choice === "60" || choice === "week" ? choice : "30";
   const onDemand = games && interval !== "week";
+  const shortInterval = interval === "30" || interval === "60";
+  const provisional = shortInterval && query.get("gamesProvisional") !== "off";
   return (
     <section className="insights">
       <div className="line">
         <h2>{games ? "ゲーム別の行動" : "ページと商品別の行動 · 週間比較"}</h2>
+        {games && shortInterval && (
+          <button
+            type="button"
+            role="switch"
+            aria-checked={provisional}
+            className="interval-switch"
+            onClick={() =>
+              filter("gamesProvisional", provisional ? "off" : "on")
+            }
+          >
+            <span aria-hidden="true" />
+            未確定値を含む
+          </button>
+        )}
         {games && (
           <Choice
             name="行動の比較期間"
@@ -261,7 +277,8 @@ export function PageComparison({
           )}
           {onDemand ? (
             <GameIntervals
-              key={interval}
+              key={interval + String(provisional)}
+              provisional={provisional}
               minutes={interval === "day" ? "1440" : interval}
               order={eventOrder({ query, filter })}
             />

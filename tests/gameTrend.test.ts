@@ -106,6 +106,20 @@ void test("日をまたぐ前半と後半の分を分けて欠測と実測のゼ
   assert.equal(filters.length, 2);
   assert.equal(new Set(filters.flat()).size, 660);
   assert.equal(filters.flat().sort().at(-1), "202601020029");
+  filters.length = 0;
+  const partial = await request({
+    ...trend,
+    end: end + hour + hour / 2,
+    observedMinutes: 8,
+  });
+  assert.equal(partial.status, 200);
+  assert.equal(new Set(filters.flat()).size, 22 * 8);
+  assert.equal(filters.flat().sort().at(-1), "202601020007");
+  assert.equal((await request({ ...trend, observedMinutes: 31 })).status, 400);
+  assert.equal(
+    (await request({ ...trend, interval: "1440", observedMinutes: 8 })).status,
+    400,
+  );
   assert.equal(bins.length, 22);
   assert.deepEqual(bins.slice(-4), [[], [["/a", 0, 0]], [["/a", 4, 1]], []]);
 });

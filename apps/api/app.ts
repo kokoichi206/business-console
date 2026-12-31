@@ -1,6 +1,7 @@
 import {
   gameIntervalRequest,
   gameTrendRequest,
+  intervalLength,
 } from "@business-console/contracts/site-events";
 import { gameTrend } from "./gameTrend.ts";
 import { gameIntervals } from "./gameIntervals.ts";
@@ -99,8 +100,13 @@ export function createApp(
   app.post("/api/pages/games/trend", async (c) => {
     const body: unknown = await c.req.json();
     const parsed = gameTrendRequest.safeParse(body);
-    if (!parsed.success || parsed.data.end > Date.now())
-      return c.body(null, 400);
+    if (!parsed.success) return c.body(null, 400);
+    const { end, interval, observedMinutes } = parsed.data;
+    const lastMinute =
+      observedMinutes === undefined
+        ? end
+        : end - intervalLength(interval) + (observedMinutes - 1) * 60000;
+    if (lastMinute > Date.now()) return c.body(null, 400);
     if (!c.env.ANALYTICS) return c.body(null, 503);
     return c.json(await gameTrend(c.env, parsed.data));
   });

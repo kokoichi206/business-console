@@ -26,7 +26,7 @@ function exact(fieldName: string, value: string) {
 
 export async function gameTrend(
   env: Bindings,
-  { interval, end, event }: GameTrendRequest,
+  { interval, end, event, observedMinutes }: GameTrendRequest,
 ) {
   const cfg = connection(env);
   const token = await access(cfg);
@@ -96,7 +96,10 @@ export async function gameTrend(
         bins.set(key(at), bin);
         if (!daily)
           minutes.push(
-            ...minuteRange(at, at + duration).filter.inListFilter.values,
+            ...minuteRange(
+              at,
+              at + (observedMinutes ?? Number(interval)) * 60000,
+            ).filter.inListFilter.values,
           );
       }
       const filters = daily

@@ -455,3 +455,112 @@ test("推移の取得失敗時は表を残してグラフだけ再取得する",
   await page.getByRole("button", { name: "推移を再取得" }).click();
   await expect(page.getByRole("img", { name: /開始の推移/ })).toBeVisible();
 });
+
+test("未確定値は初期表示で含めて切り替え後も時間幅と固定行を引き継ぐ", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  const mode = page.getByRole("switch", { name: "未確定値を含む" });
+  const requests: boolean[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/pages/games"))
+      requests.push(
+        gameIntervalRequest.parse(request.postDataJSON()).provisional === true,
+      );
+  });
+  await page.goto("/games?gamesInterval=60&gamesEvent=level_start");
+  await expect(mode).toBeChecked();
+  await page.getByRole("button", { name: "/a を固定", exact: true }).click();
+  expect(requests).toEqual([true]);
+  await mode.click();
+  await expect(mode).not.toBeChecked();
+  await expect(
+    page.getByRole("table", { name: "パス別の 1 時間比較" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "/a の固定を解除" }),
+  ).toBeVisible();
+  expect(requests).toEqual([true, false]);
+  await page.getByRole("button", { name: "30 分", exact: true }).click();
+  await expect(mode).not.toBeChecked();
+  await expect(
+    page.getByRole("table", { name: "パス別の 30 分比較" }),
+  ).toBeVisible();
+  await mode.press("Space");
+  await expect(mode).toBeChecked();
+  await expect(
+    page.getByRole("table", { name: "パス別の 30 分比較" }),
+  ).toBeVisible();
+  expect(requests).toEqual([true, false, false, true]);
+  await page.goBack();
+  await expect(mode).not.toBeChecked();
+  await page.getByRole("button", { name: "日別", exact: true }).click();
+  await expect(mode).toHaveCount(0);
+  await page.getByRole("button", { name: "週間", exact: true }).click();
+  await expect(mode).toHaveCount(0);
+});
+
+test("速報で表と固定グラフを同じ分数にそろえ前の時間帯から戻れる", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.route("**/api/pages/games", (route) => {
+    const { provisional, end, current } = gameIntervalRequest.parse(
+      route.request().postDataJSON(),
+    );
+    const latest = fetched - 4 * 3600000;
+    const period = {
+      covered: current ? 11 : 60,
+      omitted: false,
+      pages: [{ path: "/a", views: 27, peak: 5 }],
+    };
+    return route.fulfill({
+      json: provisional
+        ? {
+            latest,
+            latestEnd: fetched,
+            canOpenCurrent: true,
+            end: end ?? (current ? fetched + 3600000 : fetched),
+            observedMinutes: current ? 11 : undefined,
+            rows: [],
+            live: {
+              recent: period,
+              previous: { ...period, covered: current ? 11 : 36 },
+            },
+          }
+        : { latest, end: latest, rows },
+    });
+  });
+  await page.goto("/games?gamesInterval=60");
+  const range = page.locator(".interval-nav strong");
+  await expect(range).toHaveText("12/30 11:00〜12:00");
+  await expect(page.locator(".interval-live")).toContainText("60 分中 36 分");
+  const first = page.getByRole("cell").first();
+  await expect(first).toContainText("1 分最多 5 人");
+  await expect(first).not.toContainText("（0）");
+  await expect(page.getByRole("cell").nth(1)).toHaveText("—前区間 —");
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(range).toHaveText("12/30 12:00〜12:11");
+  await expect(page.locator(".interval-nav small")).toHaveText(
+    "前区間 12/30 11:00〜11:11",
+  );
+  await expect(page.getByRole("button", { name: "次へ" })).toBeDisabled();
+  const request = page.waitForRequest("**/api/pages/games/trend");
+  await page.getByRole("button", { name: "/a を固定", exact: true }).click();
+  expect(
+    gameTrendRequest.parse((await request).postDataJSON()).observedMinutes,
+  ).toBe(11);
+  const cursor = page.getByRole("slider", { name: "推移の表示区間" });
+  await expect(cursor).toHaveAttribute("aria-valuetext", /12:00〜12:11$/);
+  await cursor.press("ArrowLeft");
+  await expect(cursor).toHaveAttribute("aria-valuetext", /11:00〜11:11$/);
+  await expectNoOverflow(page);
+  await page.getByRole("button", { name: "前へ" }).click();
+  await expect(range).toHaveText("12/30 11:00〜12:00");
+  await page.getByRole("button", { name: "次へ" }).click();
+  await expect(range).toHaveText("12/30 12:00〜12:11");
+  await page.getByRole("switch", { name: "未確定値を含む" }).click();
+  await expect(range).toHaveText("12/30 07:00〜08:00");
+  await expect(page.locator(".interval-latest")).not.toContainText("途中経過");
+  await expect(page.getByRole("button", { name: "次へ" })).toBeDisabled();
+});

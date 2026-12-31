@@ -6,6 +6,7 @@ import {
 } from "@business-console/contracts/site-events";
 import { access, connection, metadata, post } from "./analytics.ts";
 import type { Bindings } from "./app.ts";
+import { livePages } from "./livePages.ts";
 import { parsePages } from "./pages.ts";
 
 const latestEvent = z.object({
@@ -62,7 +63,8 @@ export async function gameIntervals(
     },
   };
   const daily = input.minutes === "1440";
-  let latest = now;
+  const provisional = !daily && input.provisional;
+  let latest: number | null = now;
   if (!daily) {
     const recent = latestEvent.parse(
       await run({
@@ -77,17 +79,31 @@ export async function gameIntervals(
       }),
     );
     const stamp = recent.rows?.[0]?.dimensionValues[0].value;
-    if (!stamp) return null;
-    latest = Date.parse(
-      stamp.replace(/^(....)(..)(..)(..)(..)$/, "$1-$2-$3T$4:$5:00+09:00"),
-    );
+    latest = stamp
+      ? Date.parse(
+          stamp.replace(/^(....)(..)(..)(..)(..)$/, "$1-$2-$3T$4:$5:00+09:00"),
+        )
+      : null;
   }
   const duration = Number(input.minutes) * 60000;
-  const end =
-    input.end ??
-    (daily
-      ? Date.parse(dateKey(now) + "T00:00:00+09:00")
-      : Math.floor(latest / duration) * duration);
+  const boundary = Math.floor(now / duration) * duration;
+  const elapsed = Math.floor((now - boundary) / 60000);
+  if (latest === null && !provisional) return null;
+  const latestEnd = daily
+    ? Date.parse(dateKey(now) + "T00:00:00+09:00")
+    : provisional || latest === null
+      ? boundary
+      : Math.floor(latest / duration) * duration;
+  const current = input.current && elapsed > 0;
+  const end = current ? boundary + duration : (input.end ?? latestEnd);
+  const span = current ? elapsed * 60000 : duration;
+  const start = end - duration;
+  const recentStop = start + span;
+  const previousStop = recentStop - duration;
+  const realtime =
+    provisional && (latest === null || recentStop > latest)
+      ? await livePages(env, token, now, start - duration, recentStop)
+      : undefined;
   async function period(side: "recent" | "previous", stop: number) {
     const date = dateKey(stop - duration);
     const periodRange = daily
@@ -95,7 +111,7 @@ export async function gameIntervals(
           dateRanges: [{ startDate: date, endDate: date }],
           dimensionFilter: host,
         }
-      : clockRange(stop - duration, stop, host);
+      : clockRange(stop - duration, stop - duration + span, host);
     return parsePages(
       await run({
         ...periodRange,
@@ -107,9 +123,25 @@ export async function gameIntervals(
       side,
     );
   }
+  const live = realtime
+    ? {
+        recent: realtime(start, recentStop),
+        previous:
+          latest === null || previousStop > latest
+            ? realtime(start - duration, previousStop)
+            : undefined,
+      }
+    : undefined;
   const rows = await Promise.all([
-    period("recent", end),
-    period("previous", end - duration),
+    live ? [] : period("recent", end),
+    live?.previous ? [] : period("previous", start),
   ]);
-  return { latest, end, rows: rows.flat() };
+  return {
+    latest,
+    end,
+    rows: rows.flat(),
+    ...(live && { live }),
+    ...(provisional && { latestEnd, canOpenCurrent: elapsed > 0 }),
+    ...(current && { observedMinutes: elapsed }),
+  };
 }
