@@ -7,6 +7,7 @@ import { gameTrend } from "./gameTrend.ts";
 import { gameIntervals } from "./gameIntervals.ts";
 import { loadPages, syncPages } from "./pages.ts";
 import {
+  readAudience,
   saveLaunch,
   importPublications,
   listPublications,
@@ -20,6 +21,7 @@ import { recent } from "./monitor.ts";
 import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { loadSites, syncSites } from "./siteEvents.ts";
 import { connection, load, sync } from "./analytics.ts";
+import { syncAudience } from "./audience.ts";
 import { launch } from "@business-console/contracts/analytics";
 import { createMiddleware } from "hono/factory";
 import { Hono } from "hono";
@@ -64,6 +66,11 @@ export function createApp(
   });
   app.get("/api/analytics", async (c) =>
     c.json(c.env.ANALYTICS ? await load(c.env) : null),
+  );
+  const audience = (env: Bindings) =>
+    readAudience(env.DB, connection(env).scope);
+  app.get("/api/analytics/audience", async (c) =>
+    c.json(c.env.ANALYTICS ? await audience(c.env) : null),
   );
   app.get("/api/sites", async (c) =>
     c.json(c.env.ANALYTICS ? await loadSites(c.env) : []),
@@ -123,6 +130,11 @@ export function createApp(
     c.executionCtx.waitUntil(task);
     await task;
     return c.body(null, 204);
+  });
+  app.post("/api/analytics/audience", async (c) => {
+    if (!c.env.ANALYTICS) return c.body(null, 503);
+    await syncAudience(c.env);
+    return c.json(await audience(c.env));
   });
   app.post("/api/analytics/realtime", async (c) =>
     c.json(c.env.ANALYTICS ? await fetchRealtimeStarts(c.env) : null),

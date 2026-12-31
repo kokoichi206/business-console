@@ -202,7 +202,24 @@ void test("移行前の 4 本で保存した行を後続のマイグレーショ
       .bind('[["2026-01-02","open",3]]'),
     legacy.prepare("INSERT INTO monitor_samples VALUES ('demo','live',1,NULL)"),
   ]);
-  await applyTestMigrations(legacy, migrations.slice(4));
+  await applyTestMigrations(legacy, migrations.slice(4, 5));
+  await repo.saveDay(legacy, {
+    scope: "other",
+    day: "2026-01-02",
+    fetched: 15,
+    payload: [],
+  });
+  await applyTestMigrations(legacy, migrations.slice(5));
+  assert.deepEqual(await repo.readAudience(legacy, "other"), []);
+  await repo.saveDay(legacy, {
+    scope: "other",
+    day: "2026-01-02",
+    fetched: 16,
+    payload: [],
+  });
+  assert.deepEqual(await repo.fetchedDays(legacy, "other"), [
+    { day: "2026-01-02", fetched: 16 },
+  ]);
   assert.deepEqual(await repo.listPublications(legacy), [
     { ...first, id: "old", metrics: [metric] },
   ]);
@@ -283,5 +300,61 @@ void test("ゲーム別の分単位の履歴を監視用の速報と分けて観
       (row) => row.observed,
     ),
     [10, 20],
+  );
+});
+
+void test("日別の利用者はホストごとに保存し遅れて終わった同期で上書きしない", async () => {
+  const payload = {
+    site: { active: 4, total: 5 },
+    returning: null,
+    firstSession: null,
+    players: null,
+    games: [],
+  };
+  const day = "2026-12-25";
+  const first = { day, fetched: 20, payload };
+  await repo.saveAudience(db, "a", [first, { ...first, day: "2026-12-24" }]);
+  await repo.saveAudience(db, "b", [first]);
+  const corrected = {
+    day,
+    fetched: 30,
+    payload: { ...payload, returning: { active: 1, total: 1 } },
+  };
+  await repo.saveAudience(db, "a", [corrected]);
+  await repo.saveAudience(db, "a", [first]);
+  assert.deepEqual(await repo.readAudience(db, "a"), [
+    { ...first, day: "2026-12-24" },
+    corrected,
+  ]);
+  assert.deepEqual(await repo.readAudience(db, "b"), [first]);
+  assert.equal((await repo.audienceDates(db, "a")).length, 2);
+});
+
+void test("当日未反映でも最新の保存日から 28 日と比較用の 7 日を返す", async () => {
+  const dates = Array.from({ length: 36 }, (_, i) =>
+    new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+  );
+  for (let i = 0; i < dates.length; i += 9) {
+    await repo.saveAudience(
+      db,
+      "lag",
+      dates
+        .slice(i, i + 9)
+        .map((day) => ({
+          day,
+          fetched: 1,
+          payload: {
+            site: { active: 1, total: 1 },
+            returning: null,
+            firstSession: null,
+            players: null,
+            games: [],
+          },
+        })),
+    );
+  }
+  assert.deepEqual(
+    (await repo.readAudience(db, "lag")).map((row) => row.day),
+    dates.slice(1),
   );
 });

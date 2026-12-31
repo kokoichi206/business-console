@@ -1,5 +1,8 @@
 import type { Report } from "@business-console/contracts/google";
-import type { Point } from "@business-console/contracts/analytics";
+import type {
+  DailyAudience,
+  Point,
+} from "@business-console/contracts/analytics";
 import type {
   SiteReport,
   PageRow,
@@ -105,4 +108,15 @@ export const googleAccounts = sqliteTable(
     report: text({ mode: "json" }).$type<Report>(),
   },
   (t) => [primaryKey({ columns: [t.service, t.id] })],
+);
+
+export const audienceDays = sqliteTable(
+  "audience_days",
+  {
+    scope: text().notNull(),
+    day: text().notNull(),
+    fetched: integer().notNull(),
+    payload: text({ mode: "json" }).$type<DailyAudience>().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.scope, t.day] })],
 );

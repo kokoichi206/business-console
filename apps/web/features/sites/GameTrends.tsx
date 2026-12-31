@@ -1,4 +1,4 @@
-import { useEffect, useState, type PointerEvent } from "react";
+import { useEffect, useState } from "react";
 import { dateKey, day, jst } from "@business-console/contracts/analytics";
 import {
   gameTrendHistory,
@@ -9,7 +9,7 @@ import {
 } from "@business-console/contracts/site-events";
 import { formatCount } from "../../formatCount.ts";
 import type { Periods } from "./compareRows.ts";
-import "./gameTrends.css";
+import { TrendPlot } from "./TrendPlot.tsx";
 
 type Selection = GameTrendRequest & {
   comparable?: boolean;
@@ -113,13 +113,6 @@ export function GameTrends({
     duration >= day
       ? dateKey(start(i)).slice(5).replace("-", "/")
       : jst(start(i)).slice(11);
-  const x = (i: number) => (1000 * i) / (length - 1);
-  const y = (value: number) => 100 - (100 * value) / ceiling;
-  function selectPoint(e: PointerEvent<SVGSVGElement>) {
-    const bounds = e.currentTarget.getBoundingClientRect();
-    const fraction = (e.clientX - bounds.left) / bounds.width;
-    setCursor(Math.round(Math.max(0, Math.min(1, fraction)) * (length - 1)));
-  }
   const width =
     observedMinutes === undefined ? duration : observedMinutes * 60000;
   const range = labelAt(start(cursor), width);
@@ -169,87 +162,28 @@ export function GameTrends({
                   : delta(value, values[cursor - 1])}
               </small>
             </figcaption>
-            <div className="trend-plot">
-              <div className="trend-axis">
-                <span>{formatCount(ceiling)}</span>
-                <span>0</span>
-              </div>
-              <svg
-                role="img"
-                aria-label={
-                  path +
-                  " " +
-                  label +
-                  "の推移。" +
-                  values
-                    .map(
-                      (n, i) =>
-                        labelAt(start(i), width) +
-                        (n === undefined
-                          ? " 未報告"
-                          : " " + formatCount(n) + " " + unit),
-                    )
-                    .join("、")
-                }
-                viewBox="0 -5 1000 110"
-                preserveAspectRatio="none"
-                onPointerMove={selectPoint}
-                onPointerDown={selectPoint}
-              >
-                {[0, 50, 100].map((n) => (
-                  <line
-                    key={n}
-                    x1="0"
-                    x2="1000"
-                    y1={n}
-                    y2={n}
-                    stroke="var(--line)"
-                  />
-                ))}
-                <line
-                  x1={x(cursor)}
-                  y1="0"
-                  x2={x(cursor)}
-                  y2="100"
-                  stroke="var(--hint)"
-                  strokeDasharray="4 4"
-                />
-                <path
-                  d={values
-                    .map((v, i) =>
-                      v === undefined
-                        ? ""
-                        : (values[i - 1] === undefined ? "M" : "L") +
-                          x(i) +
-                          "," +
-                          y(v),
-                    )
-                    .join(" ")}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                />
-                {values.map((v, i) =>
-                  v === undefined ? null : (
-                    <line
-                      key={i}
-                      x1={x(i)}
-                      x2={x(i)}
-                      y1={y(v)}
-                      y2={y(v)}
-                      stroke="currentColor"
-                      strokeLinecap="round"
-                      strokeWidth={i === cursor ? 10 : 5}
-                    />
-                  ),
-                )}
-              </svg>
-              <div className="trend-ticks">
-                {[0, Math.floor(length / 2), length - 1].map((i) => (
-                  <span key={i}>{tick(i)}</span>
-                ))}
-              </div>
-            </div>
+            <TrendPlot
+              values={values}
+              cursor={cursor}
+              setCursor={setCursor}
+              tick={tick}
+              ceiling={ceiling}
+              description={
+                path +
+                " " +
+                label +
+                "の推移。" +
+                values
+                  .map(
+                    (n, i) =>
+                      labelAt(start(i), width) +
+                      (n === undefined
+                        ? " 未報告"
+                        : " " + formatCount(n) + " " + unit),
+                  )
+                  .join("、")
+              }
+            />
           </figure>
         );
       })}

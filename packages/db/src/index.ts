@@ -2,3 +2,4 @@ export * from "./games.ts";
 export * from "./publications.ts";
 export * from "./reports.ts";
 export * from "./google.ts";
+export * from "./audience.ts";
