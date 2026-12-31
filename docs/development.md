@@ -65,7 +65,7 @@ gh actions-lock --verify
 
 | GitHub Secrets | 用途 |
 | --- | --- |
-| `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN` | Workers、D1、Access、サービストークン、対象ゾーンのルートの管理 |
+| `CLOUDFLARE_ACCOUNT_ID`、`CLOUDFLARE_API_TOKEN` | Workers、D1、R2 バケット、Access、サービストークン、対象ゾーンのルートの管理 |
 | `R2_KEY_ID`、`R2_SECRET` | state とロックの読み書き |
 | `HOSTNAME_CONSOLE`、`ACCESS_TEAM`、`OWNER_EMAIL` | 管理画面のホスト名、Access のチームドメイン、本人のメールアドレス |
 

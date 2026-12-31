@@ -50,6 +50,12 @@ export function parsePages(
     return pageRow.parse([...dims, ...metricValues, period]);
   });
 }
+export function pageScope(
+  id: PageId,
+  { property, host }: { property: string; host: string },
+) {
+  return "pages:" + id + ":" + property + "@" + host;
+}
 function pageTargets(env: Bindings) {
   const c = connection(env);
   function target(
@@ -60,7 +66,7 @@ function pageTargets(env: Bindings) {
       id,
       property,
       host,
-      scope: "pages:" + id + ":" + property + "@" + host,
+      scope: pageScope(id, { property, host }),
     };
   }
   return [

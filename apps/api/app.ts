@@ -16,7 +16,7 @@ import {
 import { google } from "./google.ts";
 import { fetchRealtimeStarts } from "./realtimeStarts.ts";
 import { recent } from "./monitor.ts";
-import type { D1Database } from "@cloudflare/workers-types";
+import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { loadSites, syncSites } from "./siteEvents.ts";
 import { connection, load, sync } from "./analytics.ts";
 import { launch } from "@business-console/contracts/analytics";
@@ -26,6 +26,7 @@ import { bodyLimit } from "hono/body-limit";
 import { batch } from "@business-console/contracts/publications";
 export type Bindings = {
   DB: D1Database;
+  POPULARITY: R2Bucket;
   ANALYTICS: string;
   GOOGLE_OAUTH: string;
   ASSETS: { fetch(request: Request): Promise<Response> };

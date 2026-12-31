@@ -1,5 +1,6 @@
 import { syncPages } from "./pages.ts";
 import { syncGoogle } from "./google.ts";
+import { publishPopularity } from "./popularity.ts";
 import { sample } from "./monitor.ts";
 import { createRemoteJWKSet, jwtVerify, errors } from "jose";
 import { createApp } from "./app.ts";
@@ -34,12 +35,17 @@ export default {
     if (event.cron === "37 */6 * * *") return syncGoogle(env);
     if (!env.ANALYTICS) return;
     switch (event.cron) {
-      case "3,8,13,18,23,28,33,38,43,48,53,58 * * * *":
-        return sample(env, "live");
+      case "3,8,13,18,23,28,33,38,43,48,53,58 * * * *": {
+        const live = await sample(env, "live");
+        if (live) await publishPopularity(env, live);
+        return;
+      }
       case "6,21,36,51 * * * *":
-        return sample(env, "bite");
+        await sample(env, "bite");
+        return;
       case "55 * * * *":
-        return sample(env, "booth");
+        await sample(env, "booth");
+        return;
       case "17 * * * *":
         break;
       default:
