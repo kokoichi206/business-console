@@ -15,11 +15,13 @@ function subscribe(listener: () => void) {
 const isMobile = () => mobile.matches;
 
 const delta = (g: Game) =>
-  g.total != null && g.previous != null ? g.total - g.previous : null;
+  !g.unreported && g.total != null && g.previous != null
+    ? g.total - g.previous
+    : null;
 const totalColumn = {
   id: "total",
   label: "開始回数",
-  read: (g: Game) => g.total,
+  read: (g: Game) => (g.unreported ? undefined : g.total),
 };
 const chevron = (
   <svg
@@ -95,6 +97,8 @@ export function GameComparison({
             </small>
           )}
           <StartTrend
+            provisionalFrom={selected.provisionalFrom}
+            comparisonEnd={selected.stop}
             daily={selected.daily}
             bins={selected.bins}
             start={selected.start}
@@ -142,7 +146,7 @@ export function GameComparison({
         )}
         {!initial && period?.total != null && (
           <small>
-            {time(period.start)}〜{time(period.stop)}（日本時間）
+            比較対象 {time(period.start)}〜{time(period.stop)}（日本時間）
           </small>
         )}
       </div>
@@ -201,8 +205,13 @@ export function GameComparison({
                     <td>
                       {g.total == null ? (
                         <small>{g.reason}</small>
+                      ) : g.unreported ? (
+                        <small>未報告</small>
                       ) : (
-                        <b>{formatCount(g.total)}</b>
+                        <>
+                          <b>{formatCount(g.total)}</b>
+                          {g.partialLaunch && <small>公開後のみ</small>}
+                        </>
                       )}
                       {allDays && chevron}
                     </td>

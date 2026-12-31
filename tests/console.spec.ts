@@ -633,3 +633,46 @@ test("ゲームとサイトで週間の人数と回数を表示し商品別の�
     ).status(),
   ).toBe(403);
 });
+
+test("ゲーム別の速報を点線で示し表の対象外と未報告の時刻を区別する", async ({
+  page,
+}) => {
+  const hour = 3600000,
+    day = "2026-12-31";
+  const midnight = Date.parse(day + "T00:00:00+09:00");
+  await page.route("**/api/analytics", (route) =>
+    route.fulfill({
+      json: {
+        days: [
+          {
+            day,
+            fetched: midnight + 11 * hour + 180000,
+            points: [
+              [midnight + 4 * hour, "/sample", "Direct", 4],
+              [midnight + 5 * hour, "/sample", "Direct", 5],
+              [midnight + 6 * hour, "/sample", "Direct", 6],
+              [midnight + 7 * hour + 39 * 60000, "/sample", "Search", 20],
+            ],
+          },
+        ],
+        launches: [],
+        started: null,
+        running: false,
+        error: null,
+      },
+    }),
+  );
+  await page.goto("/games?window=3");
+  const chart = page.locator("#game-detail .trend");
+  await expect(
+    page.getByText(/比較対象 12-31 04:00〜12-31 07:00/),
+  ).toBeVisible();
+  await expect(page.locator(".game-entry b")).toHaveText("15");
+  await expect(chart.getByRole("img")).toHaveAccessibleName(
+    /07:00 に 20 回（暫定）、08:00 未報告/,
+  );
+  await expect(chart.locator("circle")).toHaveCount(3);
+  await expect(chart.locator('line[stroke-dasharray="4 3"]')).toHaveCount(3);
+  await expect(chart.getByText(/07:00 以降/)).toBeVisible();
+  await expect(page.locator("#game-detail")).not.toContainText("Search");
+});

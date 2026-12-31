@@ -123,3 +123,48 @@ void test("公開日時がない場合は取得済みの全期間を日別に集
     [2],
   );
 });
+
+void test("反映済みの正時まで比較を進め、途中の時間と未報告の時間を合計に入れない", () => {
+  const midnight = Date.parse(day + "T00:00:00+09:00");
+  const fetched = midnight + 11 * hour + 180000;
+  const data: Snapshot = {
+    days: [
+      {
+        day,
+        fetched,
+        points: [
+          [midnight + hour, "/demo", "Direct", 1],
+          [midnight + 4 * hour, "/demo", "Direct", 8],
+          [midnight + 5 * hour, "/demo", "Search", 5],
+          [midnight + 6 * hour, "/demo", "Search", 3],
+          [midnight + 7 * hour, "/demo", "Search", 12],
+          [midnight + 7 * hour + 39 * 60000, "/other", "Search", 7],
+        ],
+      },
+    ],
+    launches: [],
+    error: null,
+    running: false,
+    started: null,
+  };
+  const [game, other] = compare(data, 3, false);
+  assert.equal(game?.stop, midnight + 7 * hour);
+  assert.equal(game?.total, 16);
+  assert.equal(game?.previous, 1);
+  assert.deepEqual(game?.bins, [8, 5, 3, 12, null, null, null]);
+  assert.deepEqual(game?.sources, [
+    ["Direct", 8],
+    ["Search", 8],
+  ]);
+  assert.equal(game?.provisionalFrom, midnight + 5 * hour);
+  assert.equal(other?.stop, game?.stop);
+  assert.deepEqual(other?.bins, [0, null, null, 7, null, null, null]);
+  const today = data.days[0];
+  assert(today);
+  today.fetched += hour;
+  today.points.push([midnight + 8 * hour, "/demo", "Direct", 2]);
+  const next = compare(data, 3, false)[0];
+  assert.equal(next?.stop, midnight + 8 * hour);
+  assert.equal(next?.total, 20);
+  assert.deepEqual(next?.bins, [5, 3, 12, 2, null, null, null]);
+});

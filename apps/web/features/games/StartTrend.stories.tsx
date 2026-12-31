@@ -18,3 +18,12 @@ export const Single = meta.story({
   name: "観測 1 件",
   args: { bins: [3], daily: true },
 });
+
+export const Provisional = meta.story({
+  name: "暫定値と未報告の時間帯",
+  args: {
+    bins: [2, 8, 10, 14, 11, 6, null, null, null],
+    provisionalFrom: Date.parse("2026-01-01T15:00:00+09:00"),
+    comparisonEnd: Date.parse("2026-01-01T17:00:00+09:00"),
+  },
+});
