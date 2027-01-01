@@ -348,6 +348,30 @@ export function BI() {
       .catch(() => fail("保存したグラフを読み込めませんでした。"));
   }, []);
   const [include, setInclude] = useState(true);
+  const [today, setToday] = useState(() => dateKey(new Date()));
+  const streaming = cards?.some((c) => c.definition.source === "stream");
+  useEffect(() => {
+    if (!streaming || draft || busy) return;
+    let current = true;
+    function reload() {
+      setToday(dateKey(new Date()));
+      if (document.hidden) return;
+      void load()
+        .then((rows) => {
+          if (current) set(rows);
+        })
+        .catch(() => {
+          if (current) fail("保存結果の再取得に失敗しました。");
+        });
+    }
+    const timer = setInterval(reload, 60000);
+    document.addEventListener("visibilitychange", reload);
+    return () => {
+      current = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", reload);
+    };
+  }, [streaming, draft, busy]);
   const names = [...new Set(cards?.map((c) => c.definition.board))];
   const board = names.includes(selected)
     ? selected
@@ -491,7 +515,8 @@ export function BI() {
                     </small>
                     <h2>{d.title}</h2>
                     {d.source === "stream" &&
-                    !c.through?.startsWith(dateKey(new Date())) ? (
+                    (c.result === null ||
+                      (c.through !== null && !c.through.startsWith(today))) ? (
                       <p>本日のデータ待ち</p>
                     ) : (
                       c.result && <Plot rows={c.result} chart={d.chart} />
