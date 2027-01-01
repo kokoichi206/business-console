@@ -92,8 +92,9 @@ export async function scheduleBI(env: Bindings, secret: string) {
   const reader = () => (client ??= warehouse(secret));
   const now = Date.now();
   const due = (await boards(env.DB)).flatMap(
-    ({ id, revision, definition: { frequency }, attempted }) => {
-      const before = now - frequency * 60000 + 30000;
+    ({ id, revision, definition: { frequency }, attempted, failure }) => {
+      const before =
+        now - (failure ? Math.min(60, frequency) : frequency) * 60000 + 30000;
       return frequency && (!attempted || attempted <= before)
         ? [{ id, revision, before }]
         : [];

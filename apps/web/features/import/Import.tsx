@@ -68,7 +68,7 @@ export function Import({ existing }: { existing: Publication[] }) {
           JSON.stringify(Array.from(preview.games, ([k, v]) => [k, [...v]])),
         );
       if (!localOnly) sessionStorage.removeItem("preview");
-      location.assign("/");
+      location.assign("/overview");
     } catch {
       setMessage("取り込みに失敗しました。再度ログインしてお試しください");
     } finally {

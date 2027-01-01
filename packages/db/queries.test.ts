@@ -450,6 +450,7 @@ void test("BI の同時更新と古い編集を拒否し失敗時は直近の成
   assert.ok(next);
   await repo.finishQuery(db, next, { failure: "失敗" });
   const [card] = await repo.boards(db);
+  assert.ok(card);
   assert.deepEqual(card.result, data);
   assert.equal(card.failure, "失敗");
   assert.equal((await repo.biHistory(db, key.id)).length, 2);
@@ -458,7 +459,7 @@ void test("BI の同時更新と古い編集を拒否し失敗時は直近の成
   const updated = await repo.saveQuery(db, { ...def, days: 14 }, key);
   assert.ok(updated);
   await repo.finishQuery(db, stale, { data, through: null, bytes: 0 });
-  assert.equal((await repo.boards(db))[0].result, null);
+  assert.equal((await repo.boards(db))[0]?.result, null);
   assert.equal(await repo.deleteQuery(db, key.id, key.revision), false);
   assert.ok(await repo.deleteQuery(db, key.id, updated.revision));
   assert.deepEqual(await repo.biHistory(db, key.id), []);

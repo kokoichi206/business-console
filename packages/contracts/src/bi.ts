@@ -102,14 +102,14 @@ export const definition = z
       Object.hasOwn(s.measures, q.measure) &&
       s.groups.some((g) => g === q.group) &&
       (q.source !== "audience" ||
-        (q.grain === "day" && q.chart !== "number" && !q.path)) &&
+        (q.grain === "day" && q.chart !== "number")) &&
       (q.source !== "channels" || ["day", "week"].includes(q.grain)) &&
       (q.measure !== "ratio" ||
         (q.event && q.denominator && q.group !== "event")) &&
       (!q.event || q.source === "events" || q.source === "channels") &&
       (!q.channel || q.source === "channels") &&
       (!q.country || q.source === "html" || q.source === "traffic") &&
-      (q.chart !== "line" || q.group === "time") &&
+      ((q.chart !== "line" && q.chart !== "number") || q.group === "time") &&
       (q.group !== "event" || !q.event) &&
       (q.group !== "time" ||
         q.chart === "number" ||

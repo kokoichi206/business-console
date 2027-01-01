@@ -72,8 +72,12 @@ export function buildQuery(
       player = q.measure === "players";
     const name = people
       ? player
-        ? "daily_players"
-        : "daily_users"
+        ? q.path
+          ? "daily_events"
+          : "daily_players"
+        : q.path
+          ? "daily_games"
+          : "daily_users"
       : channels
         ? "daily_sources"
         : "minute_events";
@@ -94,9 +98,14 @@ export function buildQuery(
       dims +
       " FROM " +
       table("analytics_reports", name) +
-      " WHERE start_date < DATE(" +
-      param("first", c.first) +
-      ")";
+      (live
+        ? " WHERE start_date < DATE(" + param("first", c.first) + ")"
+        : " WHERE TRUE");
+    if (people && q.path)
+      source +=
+        " AND pagePath=" +
+        param("path", q.path) +
+        (player ? " AND eventName='level_start'" : "");
     if (live) {
       const eventTable = table("analytics_" + c.property, "events_*");
       const columns = people
@@ -116,6 +125,9 @@ export function buildQuery(
         param("host", c.host) +
         (people
           ? (player ? " AND event_name='level_start'" : " AND is_active_user") +
+            (q.path
+              ? " AND REGEXP_EXTRACT((SELECT value.string_value FROM UNNEST(event_params) WHERE key='page_location' LIMIT 1),r'^https?://[^/]+(/[^?#]*)')=@path"
+              : "") +
             " GROUP BY 1"
           : "");
     }
@@ -134,7 +146,8 @@ export function buildQuery(
     campaign: "campaign",
     channel: "channel",
   }[q.group];
-  if (q.path) filters.push(path + "=" + param("path", q.path));
+  if (q.path && q.source !== "audience")
+    filters.push(path + "=" + param("path", q.path));
   if (q.country)
     filters.push("clientCountryName=" + param("country", q.country));
   if (q.channel) filters.push("channel=" + param("channel", q.channel));
@@ -235,12 +248,13 @@ export async function warehouse(raw: string) {
     if (!res.ok) throw Error("BigQuery HTTP " + res.status);
     return decode(json);
   }
-  async function exported() {
+  async function exported(page = ""): Promise<boolean> {
     const res = await fetch(
       base +
         "/datasets/analytics_" +
         cfg.property +
-        "/tables?maxResults=1000&fields=tables(tableReference(tableId)),nextPageToken",
+        "/tables?maxResults=1000&fields=tables(tableReference(tableId)),nextPageToken" +
+        (page ? "&pageToken=" + encodeURIComponent(page) : ""),
       {
         headers: { Authorization: "Bearer " + token },
         signal: AbortSignal.timeout(10000),
@@ -263,7 +277,7 @@ export async function warehouse(raw: string) {
       list.tables.some((t) => /^events_\d{8}$/.test(t.tableReference.tableId))
     )
       return true;
-    if (list.nextPageToken) throw Error("Incomplete table list");
+    if (list.nextPageToken) return exported(list.nextPageToken);
     return false;
   }
   let live: Promise<boolean> | undefined;

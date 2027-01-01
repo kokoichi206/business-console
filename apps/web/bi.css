@@ -1,0 +1,144 @@
+.bi {
+  margin-top: 26px;
+  overflow-wrap: anywhere;
+}
+.bi .line,
+.bi .choice,
+.bi-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.bi .choice {
+  width: fit-content;
+  max-width: 100%;
+}
+.bi h1 {
+  font-size: 1.4rem;
+  margin: 0;
+}
+.bi h2 {
+  font-size: 1rem;
+  margin: 6px 0 12px;
+}
+.bi small,
+.bi p,
+.bi footer {
+  font-size: 0.82rem;
+  color: var(--hint);
+}
+.bi [role="alert"] {
+  color: light-dark(#a4320c, #ffae91);
+}
+.bi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 20px;
+}
+.bi article {
+  display: flex;
+  flex-direction: column;
+  grid-column: span 2;
+  border: 1px solid var(--line);
+  padding: 18px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--fg) 3%, var(--bg));
+  min-width: 0;
+}
+.bi article.kpi {
+  grid-column: span 1;
+  background: linear-gradient(135deg, var(--selected), var(--bg));
+}
+.bi-number {
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
+  letter-spacing: -0.04em;
+  color: var(--action);
+}
+.bi footer {
+  padding-top: 15px;
+  margin-top: auto;
+}
+.bi summary {
+  cursor: pointer;
+  color: var(--action);
+  padding: 9px 0;
+}
+.bi svg {
+  display: block;
+  width: 100%;
+  max-width: 650px;
+}
+.bi text {
+  fill: var(--hint);
+  font-size: 12px;
+}
+.bi-bar {
+  display: grid;
+  grid-template-columns: 36% 1fr auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.9rem;
+  margin: 7px 0;
+}
+.bi-bar span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bi-scroll {
+  max-height: 320px;
+  overflow: auto;
+}
+.bi table {
+  min-width: 0;
+  width: 100%;
+  font-size: 0.88rem;
+}
+.bi th {
+  text-align: left;
+  white-space: normal;
+}
+.bi td {
+  text-align: right;
+}
+.bi fieldset {
+  padding: 0;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+}
+.bi-fields {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  margin: 20px 0;
+}
+.bi-fields label {
+  font-size: 0.9rem;
+}
+.bi-fields input {
+  display: block;
+  width: 100%;
+  background: var(--bg);
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: text;
+}
+.bi-tools button {
+  padding: 4px 9px;
+}
+@media (max-width: 850px) {
+  .bi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 530px) {
+  .bi-grid {
+    display: flex;
+    flex-direction: column;
+  }
+}
