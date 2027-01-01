@@ -464,3 +464,24 @@ void test("BI の同時更新と古い編集を拒否し失敗時は直近の成
   assert.ok(await repo.deleteQuery(db, key.id, updated.revision));
   assert.deepEqual(await repo.biHistory(db, key.id), []);
 });
+void test("共通名の再登録で別の X アカウントに切り替わらない", async () => {
+  const connection = {
+    account: "sample",
+    name: "example",
+    channel: "alpha",
+    organization: "org",
+    user: "123",
+    credential: "encrypted",
+    expires: "2030-12-31",
+  };
+  assert.ok(await repo.bindSocial(db, connection));
+  assert.ok(
+    await repo.bindSocial(db, { ...connection, credential: "renewed" }),
+  );
+  assert.equal(
+    await repo.bindSocial(db, { ...connection, channel: "beta", user: "456" }),
+    undefined,
+  );
+  assert.equal((await repo.socialAccount(db, "sample"))?.credential, "renewed");
+  assert.deepEqual(await repo.connections(db, true), []);
+});

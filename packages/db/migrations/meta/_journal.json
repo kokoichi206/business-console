@@ -36,6 +36,13 @@
       "when": 1798817035424,
       "tag": "0008_bi_queries",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798837536796,
+      "tag": "0009_social_posts",
+      "breakpoints": true
     }
   ]
 }
