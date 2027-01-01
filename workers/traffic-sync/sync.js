@@ -242,7 +242,17 @@ async function execute(cfg, query) {
         result.jobReference.jobId +
         "?location=asia-northeast1&timeoutMs=30000",
     );
-  return result.jobReference.jobId;
+  return completedJob(api, result);
+}
+export async function completedJob(api, result) {
+  const id = result.jobReference.jobId;
+  // errors には警告も入るので、成否はジョブの最終状態で区別する。
+  if (result.errors?.length) {
+    const job = await api("/jobs/" + id + "?location=asia-northeast1");
+    if (job.status.errorResult)
+      throw Error("Query " + job.status.errorResult.reason + " " + id);
+  }
+  return id;
 }
 
 export function commit(cfg, stages, a, b) {

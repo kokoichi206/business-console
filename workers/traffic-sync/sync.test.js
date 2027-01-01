@@ -1,3 +1,4 @@
+import { completedJob } from "./sync.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { windows, slices, sql, names, iso } from "./sync.js";
@@ -70,5 +71,19 @@ test("置換区間を揃えて全表の件数を確かめてから確定する",
       /datetimeMinute >= TIMESTAMP '1970-01-01T00:00:00Z' AND datetimeMinute < TIMESTAMP '1970-01-01T00:01:00Z'/g,
     ).length,
     14,
+  );
+});
+test("完了応答にエラーがあれば警告とジョブ失敗を区別する", async () => {
+  const result = { jobReference: { jobId: "example" }, errors: [{}] };
+  await assert.rejects(
+    completedJob(
+      async () => ({ status: { errorResult: { reason: "invalidQuery" } } }),
+      result,
+    ),
+    /invalidQuery/,
+  );
+  assert.equal(
+    await completedJob(async () => ({ status: {} }), result),
+    "example",
   );
 });
