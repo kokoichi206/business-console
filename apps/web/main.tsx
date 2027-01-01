@@ -1,3 +1,4 @@
+import { Social } from "./features/social/Social.tsx";
 import { BI } from "./BI.tsx";
 import { Videos } from "./features/google/Videos.tsx";
 import { PageComparison } from "./features/sites/PageComparison.tsx";
@@ -150,11 +151,15 @@ function Dashboard() {
               query={query}
               filter={filter}
             />
+            {!preview && path === "/posts" && <Social settings={false} />}
             {!preview && path === "/sites" && (
               <SiteEvents query={query} filter={filter} />
             )}
             {path === "/connections" ? (
-              <Connections query={query} />
+              <>
+                <Social settings />
+                <Connections query={query} />
+              </>
             ) : error && !preview ? (
               <p role="alert">
                 読み込めませんでした。<a href={path}>再読み込み</a>

@@ -19,7 +19,8 @@
     "typecheck": "tsc",
     "lint": "eslint .",
     "test": "node --test tests/*.test.ts packages/db/*.test.ts workers/traffic-sync/*.test.js",
-    "worker:check": "wrangler versions upload --dry-run"
+    "worker:check": "wrangler versions upload --dry-run",
+    "publisher": "node apps/agent/publisher.ts"
   },
   "dependencies": {
     "@business-console/contracts": "*",

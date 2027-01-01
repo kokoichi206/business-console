@@ -16,6 +16,12 @@ resource "cloudflare_zero_trust_access_service_token" "agent" {
   duration   = "8760h"
   lifecycle { prevent_destroy = true }
 }
+resource "cloudflare_zero_trust_access_service_token" "publisher" {
+  account_id = var.account_id
+  name       = "business-console-publisher"
+  duration   = "8760h"
+  lifecycle { prevent_destroy = true }
+}
 resource "cloudflare_zero_trust_access_policy" "owner" {
   account_id       = var.account_id
   name             = "Business Console owner"
@@ -32,10 +38,19 @@ resource "cloudflare_zero_trust_access_policy" "agent" {
   connection_rules = { rdp = {} }
   lifecycle { prevent_destroy = true }
 }
+resource "cloudflare_zero_trust_access_policy" "publisher" {
+  account_id       = var.account_id
+  name             = "Business Console publisher"
+  decision         = "non_identity"
+  include          = [{ service_token = { token_id = cloudflare_zero_trust_access_service_token.publisher.id } }]
+  connection_rules = { rdp = {} }
+  lifecycle { prevent_destroy = true }
+}
 resource "cloudflare_zero_trust_access_application" "console" {
   for_each = {
-    owner = { domain = var.hostname, policy = cloudflare_zero_trust_access_policy.owner.id }
-    agent = { domain = "${var.hostname}/agent/*", policy = cloudflare_zero_trust_access_policy.agent.id }
+    owner     = { domain = var.hostname, policy = cloudflare_zero_trust_access_policy.owner.id }
+    agent     = { domain = "${var.hostname}/agent/*", policy = cloudflare_zero_trust_access_policy.agent.id }
+    publisher = { domain = "${var.hostname}/publisher/*", policy = cloudflare_zero_trust_access_policy.publisher.id }
   }
   account_id                 = var.account_id
   type                       = "self_hosted"
@@ -58,6 +73,15 @@ output "client_id" {
 }
 output "client_secret" {
   value     = cloudflare_zero_trust_access_service_token.agent.client_secret
+  sensitive = true
+}
+
+output "publisher_client_id" {
+  value     = cloudflare_zero_trust_access_service_token.publisher.client_id
+  sensitive = true
+}
+output "publisher_client_secret" {
+  value     = cloudflare_zero_trust_access_service_token.publisher.client_secret
   sensitive = true
 }
 

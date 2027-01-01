@@ -13,7 +13,7 @@ cat > terraform <<'SH'
 echo "$2" >> steps
 case "$2" in
   show) echo "{\"resource_changes\":[{\"change\":{\"actions\":$ACTIONS}}]}" ;;
-  output) echo '{"database":{"value":"mock"}}' ;;
+  output) echo '{"database":{"value":"mock"},"publisher_client_id":{"value":"mock-id"},"publisher_client_secret":{"value":"mock-secret"},"audiences":{"value":{"publisher":"mock-aud"}}}' ;;
 esac
 SH
 cat > node_modules/.bin/wrangler <<'SH'
@@ -21,6 +21,7 @@ cat > node_modules/.bin/wrangler <<'SH'
 set -eu
 case "$1 $2" in
   'versions upload')
+    jq -e '.vars.PUBLISHER_ID=="mock-id" and .vars.PUBLISHER_AUD=="mock-aud" and (tostring|contains("mock-secret")|not)' .env.deploy.json >/dev/null
     echo upload >> steps
     echo '{"type":"version-upload","version_id":"new-worker"}' > "$WRANGLER_OUTPUT_FILE_PATH"
     ;;
@@ -36,6 +37,7 @@ SH
 cat > curl <<'SH'
 #!/usr/bin/env bash
 case "$*" in
+  */publisher/accounts) grep -q 'CF-Access-Client-Secret: mock-secret' "${3#@}" && echo '[]' ;;
   */agent/status) echo '{"revision":"tested"}' ;;
   *) echo 302 ;;
 esac

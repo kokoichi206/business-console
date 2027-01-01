@@ -1,3 +1,4 @@
+import { syncSocial } from "./socialSync.ts";
 import { scheduleBI } from "./bi.ts";
 import { syncAudience } from "./audience.ts";
 import { syncPages } from "./pages.ts";
@@ -12,7 +13,12 @@ import { syncSites } from "./siteEvents.ts";
 import { sync } from "./analytics.ts";
 import type { Bindings } from "./app.ts";
 const app = createApp(async (env, role, token) => {
-  const audience = role === "agent" ? env.AGENT_AUD : env.OWNER_AUD;
+  const audience =
+    role === "publisher"
+      ? env.PUBLISHER_AUD
+      : role === "agent"
+        ? env.AGENT_AUD
+        : env.OWNER_AUD;
   if (!token || !env.TEAM || !audience) return false;
   const issuer = "https://" + env.TEAM;
   keys ??= createRemoteJWKSet(new URL(issuer + "/cdn-cgi/access/certs"));
@@ -23,6 +29,10 @@ const app = createApp(async (env, role, token) => {
       algorithms: ["RS256"],
       requiredClaims: ["exp"],
     });
+    if (role === "publisher")
+      return (
+        Boolean(env.PUBLISHER_ID) && payload.common_name === env.PUBLISHER_ID
+      );
     return role === "owner"
       ? typeof payload.email === "string"
       : Boolean(env.CLIENT_ID) && payload.common_name === env.CLIENT_ID;
@@ -43,7 +53,11 @@ export default {
       ]);
       return;
     }
-    if (!env.ANALYTICS) return;
+    if (!env.ANALYTICS) {
+      if (event.cron === "3,8,13,18,23,28,33,38,43,48,53,58 * * * *")
+        await syncSocial(env);
+      return;
+    }
     switch (event.cron) {
       case "3,8,13,18,23,28,33,38,43,48,53,58 * * * *": {
         const results = await Promise.allSettled([
@@ -51,9 +65,10 @@ export default {
             if (live) await publishPopularity(env, live);
           }),
           saveGameMinutes(env),
+          syncSocial(env),
         ]);
         if (results.some((result) => result.status === "rejected"))
-          throw Error("Game monitor sync failed");
+          throw Error("Five-minute sync failed");
         return;
       }
       case "6,21,36,51 * * * *":

@@ -1,3 +1,4 @@
+import { social, settings } from "./social.ts";
 import { bi } from "./bi.ts";
 import {
   gameIntervalRequest,
@@ -40,15 +41,22 @@ export type Bindings = {
   OWNER_AUD: string;
   AGENT_AUD: string;
   CLIENT_ID: string;
+  SOCIAL_KEY?: string;
+  PUBLISHER_AUD?: string;
+  PUBLISHER_ID?: string;
   REVISION: string;
 };
-export type Role = "agent" | "owner";
+export type Role = "publisher" | "agent" | "owner";
 export function createApp(
   verify: (env: Bindings, role: Role, token: string) => Promise<boolean>,
 ) {
   const app = new Hono<{ Bindings: Bindings }>();
   app.use("*", async (c, next) => {
-    const role = c.req.path.startsWith("/agent/") ? "agent" : "owner";
+    const role = c.req.path.startsWith("/publisher/")
+      ? "publisher"
+      : c.req.path.startsWith("/agent/")
+        ? "agent"
+        : "owner";
     if (
       !(await verify(
         c.env,
@@ -97,6 +105,23 @@ export function createApp(
   app.use("/api/bi/*", bodyLimit({ maxSize: 8192 }), async (c, next) =>
     c.req.method === "POST" ? writes(c, next) : next(),
   );
+  app.use("/api/social/*", async (c, next) => {
+    if (
+      c.req.method === "POST" &&
+      (c.req.header("Origin") !== new URL(c.req.url).origin ||
+        (c.req.header("Content-Type") !== "application/json" &&
+          !(
+            c.req.path === "/api/social/schedule" &&
+            c.req.header("Content-Type")?.startsWith("multipart/form-data;")
+          )))
+    )
+      return c.body(null, 403);
+    await next();
+  });
+  app.route("/api/social", settings);
+  app.route("/api/social", social(false));
+  app.route("/publisher", social(true));
+  app.all("/publisher/*", (c) => c.body(null, 404));
   app.route("/api/bi", bi);
   app.route("/api/google", google);
   app.post("/api/pages/games", async (c) => {

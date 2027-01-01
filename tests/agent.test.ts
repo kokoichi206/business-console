@@ -28,3 +28,42 @@ void test("MCP の公開操作を読み取り 5 件に限定する", async () =>
     await client.close();
   }
 });
+void test("投稿用 MCP は連携設定や認証情報を扱わない", async () => {
+  const client = new Client({ name: "publisher-test", version: "1" });
+  try {
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: ["apps/agent/publisher.ts"],
+        env: {
+          CONSOLE_HOST: "example.org",
+          PUBLISHER_CLIENT_ID: "test",
+          PUBLISHER_CLIENT_SECRET: "test",
+        },
+      }),
+    );
+    const tools = await client.listTools();
+    assert.deepEqual(tools.tools.map((t) => t.name).sort(), [
+      "cancel_publication",
+      "compare_publications",
+      "get_publication_metrics",
+      "list_publication_accounts",
+      "list_publications",
+      "schedule_publication",
+    ]);
+    const response = await client.callTool({
+      name: "schedule_publication",
+      arguments: {
+        account: "sample",
+        external_key: "post-a",
+        text: "demo {{link}}",
+        landing_url: "https://example.org/",
+        scheduled_at: "2030-01-01T00:00:00Z",
+        video: "../private.mp4",
+      },
+    });
+    assert.equal(response.isError, true);
+  } finally {
+    await client.close();
+  }
+});
