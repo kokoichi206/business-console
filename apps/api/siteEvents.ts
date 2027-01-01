@@ -1,10 +1,14 @@
 import { saveSite, siteByScope } from "@business-console/db";
 import { z } from "zod";
-import { dateKey, day } from "@business-console/contracts/analytics";
+import {
+  dateKey,
+  shifted,
+  type JstDay,
+} from "@business-console/contracts/time";
 import {
   eventRow,
   siteIds,
-  siteReport,
+  type SiteReport,
 } from "@business-console/contracts/site-events";
 import { access, connection, post, metadata, cell } from "./analytics.ts";
 import type { Bindings } from "./app.ts";
@@ -21,7 +25,7 @@ const report = z.object({
     )
     .default([]),
 });
-export function parseEvents(json: unknown, start: string, end: string) {
+export function parseEvents(json: unknown, start: JstDay, end: JstDay) {
   const { metadata: m, rowCount, rows } = report.parse(json);
   if (
     m.dataLossFromOtherRow ||
@@ -56,8 +60,8 @@ function targets(env: Bindings) {
 export async function syncSites(env: Bindings) {
   const sites = targets(env);
   if (!sites.length) return;
-  const now = Date.now(),
-    startDate = dateKey(now - 27 * day),
+  const now = new Date(),
+    startDate = dateKey(shifted(now, -27, "day")),
     endDate = dateKey(now);
   const token = access(connection(env));
   const results = await Promise.allSettled(
@@ -99,20 +103,21 @@ export async function syncSites(env: Bindings) {
   if (results.some((r) => r.status === "rejected"))
     throw Error("Site sync failed");
 }
-export function loadSites(env: Bindings) {
+export function loadSites(env: Bindings): Promise<SiteReport[]> {
   return Promise.all(
     targets(env).map(async ({ id, scope }) => {
       const r = await siteByScope(env.DB, scope);
-      return siteReport.parse({
+      return {
         id,
-        failed: r?.attempted !== r?.fetched,
-        snapshot: r?.payload
-          ? {
-              fetched: r.fetched,
-              rows: r.payload,
-            }
-          : null,
-      });
+        failed: r?.attempted.getTime() !== r?.fetched?.getTime(),
+        snapshot:
+          r?.payload && r.fetched
+            ? {
+                fetched: r.fetched,
+                rows: eventRow.array().parse(r.payload),
+              }
+            : null,
+      };
     }),
   );
 }

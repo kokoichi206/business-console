@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { day } from "@business-console/contracts/analytics";
+import {
+  addCalendarDays,
+  calendarDay,
+  dayInZone,
+} from "@business-console/contracts/time";
 import type {
   Account,
   Service,
@@ -61,16 +65,12 @@ export async function availableAccounts(service: Service, token: string) {
   return accounts;
 }
 
-function period(zone: string, now: number) {
-  const today = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: zone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-  const before = (n: number) =>
-    new Date(Date.parse(today) - n * day).toISOString().slice(0, 10);
-  return { start: before(28), end: before(1) };
+function period(zone: string, now: Date) {
+  const today = dayInZone(now, zone);
+  return {
+    start: addCalendarDays(today, -28),
+    end: addCalendarDays(today, -1),
+  };
 }
 const header = <T extends string>(name: T) =>
   z.object({ name: z.literal(name) });
@@ -83,7 +83,7 @@ const videoDays = z.object({
     header("subscribersGained"),
     header("subscribersLost"),
   ]),
-  rows: z.tuple([z.iso.date(), count, count, count, count]).array().default([]),
+  rows: z.tuple([calendarDay, count, count, count, count]).array().default([]),
 });
 const cell = z.object({ value: z.string() }).transform((c) => c.value);
 const amount = cell
@@ -104,7 +104,7 @@ const adDays = z.object({
   totalMatchedRows: z.string().regex(/^\d+$/).transform(Number).default(0),
   rows: z
     .object({
-      cells: z.tuple([cell.pipe(z.iso.date()), cell, amount, clicks, clicks]),
+      cells: z.tuple([cell.pipe(calendarDay), cell, amount, clicks, clicks]),
     })
     .array()
     .default([]),
@@ -113,7 +113,7 @@ const adDays = z.object({
 export async function fetchReport(
   { service, id, zone }: Pick<GoogleSource, "service" | "id" | "zone">,
   token: string,
-  now: number,
+  now: Date,
 ): Promise<Report> {
   const { start, end } = period(zone, now);
   if (service === "youtube") {

@@ -19,8 +19,11 @@ import { minuteRange } from "../apps/api/gameIntervals.ts";
 
 void test("区間の終端を含めず日本時間の午前 0 時で集計日を切り替える", () => {
   const midnight = Date.parse("2026-12-31T00:00:00+09:00");
-  const previous = minuteRange(midnight - hour / 2, midnight);
-  const recent = minuteRange(midnight, midnight + hour / 2);
+  const previous = minuteRange(
+    new Date(midnight - hour / 2),
+    new Date(midnight),
+  );
+  const recent = minuteRange(new Date(midnight), new Date(midnight + hour / 2));
   assert.deepEqual(previous.dateRanges, [
     { startDate: "2026-12-30", endDate: "2026-12-30" },
   ]);
@@ -32,17 +35,30 @@ void test("区間の終端を含めず日本時間の午前 0 時で集計日を
   assert.equal(slots[0], "202612302330");
   assert.equal(slots.at(-1), "202612302359");
   assert.equal(recent.filter.inListFilter.values[0], "202612310000");
-  const wholeHour = minuteRange(midnight - hour, midnight);
+  const wholeHour = minuteRange(new Date(midnight - hour), new Date(midnight));
   assert.equal(new Set(wholeHour.filter.inListFilter.values).size, 60);
   assert.deepEqual(wholeHour.filter.inListFilter.values.slice(30), slots);
 });
 
 void test("30 分と 1 時間の境界以外を時間比較の終了時刻に指定できない", () => {
   const end = Date.parse("2026-12-30T10:30:00+09:00");
-  assert(gameIntervalRequest.safeParse({ minutes: "30", end }).success);
-  assert(!gameIntervalRequest.safeParse({ minutes: "60", end }).success);
   assert(
-    !gameIntervalRequest.safeParse({ minutes: "30", end: end - 1 }).success,
+    gameIntervalRequest.safeParse({
+      minutes: "30",
+      end: new Date(end).toISOString(),
+    }).success,
+  );
+  assert(
+    !gameIntervalRequest.safeParse({
+      minutes: "60",
+      end: new Date(end).toISOString(),
+    }).success,
+  );
+  assert(
+    !gameIntervalRequest.safeParse({
+      minutes: "30",
+      end: new Date(end - 1).toISOString(),
+    }).success,
   );
   assert(!gameIntervalRequest.safeParse({ minutes: "15" }).success);
 });
@@ -110,7 +126,10 @@ void test("GA4 の最新イベントがある区間を除きパスとイベン�
     orderBys: [{ dimension: { dimensionName: "dateHourMinute" }, desc: true }],
   });
   for (const [index, stop] of [end, end - hour / 2].entries()) {
-    const { dateRanges, filter } = minuteRange(stop - hour / 2, stop);
+    const { dateRanges, filter } = minuteRange(
+      new Date(stop - hour / 2),
+      new Date(stop),
+    );
     assert.partialDeepStrictEqual(reports[index + 1], {
       dateRanges,
       dimensionFilter: {
@@ -131,8 +150,8 @@ void test("GA4 の最新イベントがある区間を除きパスとイベン�
     });
   }
   assert.deepEqual(json, {
-    latest: Date.parse("2026-12-30T14:37:00+09:00"),
-    end,
+    latest: new Date("2026-12-30T14:37:00+09:00").toISOString(),
+    end: new Date(end).toISOString(),
     rows: [
       ["/demo/", "share", 16, 5, "recent"],
       ["/demo/", "share", 12, 5, "previous"],
@@ -142,10 +161,17 @@ void test("GA4 の最新イベントがある区間を除きパスとイベン�
 
 void test("日別は日本時間の午前 0 時を終端にして昨日と一昨日を直接比較する", async (t) => {
   const end = Date.parse("2026-01-01T00:00:00+09:00");
-  assert(gameIntervalRequest.safeParse({ minutes: "1440", end }).success);
   assert(
-    !gameIntervalRequest.safeParse({ minutes: "1440", end: end + 9 * hour })
-      .success,
+    gameIntervalRequest.safeParse({
+      minutes: "1440",
+      end: new Date(end).toISOString(),
+    }).success,
+  );
+  assert(
+    !gameIntervalRequest.safeParse({
+      minutes: "1440",
+      end: new Date(end + 9 * hour).toISOString(),
+    }).success,
   );
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
   const ANALYTICS = JSON.stringify({
@@ -167,7 +193,7 @@ void test("日別は日本時間の午前 0 時を終端にして昨日と一昨
     },
   );
   const now = end + hour;
-  t.mock.method(Date, "now", () => now);
+  t.mock.timers.enable({ apis: ["Date"], now });
   const response = await app.request(
     "http://localhost/api/pages/games",
     {
@@ -183,7 +209,10 @@ void test("日別は日本時間の午前 0 時を終端にして昨日と一昨
   );
   assert.equal(response.status, 200);
   const json: unknown = await response.json();
-  assert.partialDeepStrictEqual(json, { end, rows: [] });
+  assert.partialDeepStrictEqual(json, {
+    end: new Date(end).toISOString(),
+    rows: [],
+  });
   assert.equal(reports.length, 2);
   for (const [i, date] of ["2025-12-31", "2025-12-30"].entries()) {
     assert.partialDeepStrictEqual(reports[i], {
@@ -207,9 +236,9 @@ void test("重複する分は置き換え、複数のパスや他ホストに対
     "demo",
   );
   const index = minuteIndex([
-    { observed: 120000, bins: [[["A", 5, 3]], [["A", 2, 1]]] },
+    { observed: new Date(120000), bins: [[["A", 5, 3]], [["A", 2, 1]]] },
     {
-      observed: 180000,
+      observed: new Date(180000),
       bins: [
         [
           ["A", 6, 2],
@@ -219,12 +248,15 @@ void test("重複する分は置き換え、複数のパスや他ホストに対
       ],
     },
   ]);
-  assert.deepEqual(summarizePages(index, paths, 0, 240000), {
-    covered: 3,
-    omitted: true,
-    pages: [{ path: "/a", views: 11, peak: 3 }],
-  });
-  assert.deepEqual(summarizePages(index, paths, 0, 60000), {
+  assert.deepEqual(
+    summarizePages(index, paths, new Date(0), new Date(240000)),
+    {
+      covered: 3,
+      omitted: true,
+      pages: [{ path: "/a", views: 11, peak: 3 }],
+    },
+  );
+  assert.deepEqual(summarizePages(index, paths, new Date(0), new Date(60000)), {
     covered: 1,
     omitted: false,
     pages: [{ path: "/a", views: 5, peak: 3 }],
@@ -250,7 +282,7 @@ void test("正時までの速報を先に開き途中経過と通常集計へ切
     key: privateKey.export({ type: "pkcs8", format: "pem" }),
   });
   const start = Date.parse("2026-12-31T00:00:00+09:00");
-  t.mock.method(Date, "now", () => start + 11 * 60000);
+  t.mock.timers.enable({ apis: ["Date"], now: start + 11 * 60000 });
   const scope = "game-minutes:123@demo.example.org";
   for (const offset of [-91, -65, -39, -13, 0]) {
     await storeSample(
@@ -258,12 +290,12 @@ void test("正時までの速報を先に開き途中経過と通常集計へ切
       {
         scope,
         kind: "live",
-        observed: start + offset * 60000,
+        observed: new Date(start + offset * 60000),
         payload: JSON.stringify(
           Array.from({ length: 29 }, () => [["Forest", 2, 2]]),
         ),
       },
-      0,
+      new Date(0),
     );
   }
   let stamp = "202612302003";
@@ -326,7 +358,7 @@ void test("正時までの速報を先に開き途中経過と通常集計へ切
   }
   for (const minutes of ["30", "60"]) {
     const result = await read(minutes, true);
-    assert.equal(result.end, start);
+    assert.equal(result.end.getTime(), start);
     assert.equal(result.canOpenCurrent, true);
     assert.deepEqual(result.rows, []);
     assert.equal(result.live?.recent.covered, Number(minutes));
@@ -337,7 +369,7 @@ void test("正時までの速報を先に開き途中経過と通常集計へ切
     assert.equal(current.live?.recent.pages[0]?.views, 33);
     assert.equal(current.live?.previous?.pages[0]?.views, 22);
     const off = await read(minutes, false);
-    assert.equal(off.end, start - 4 * hour);
+    assert.equal(off.end.getTime(), start - 4 * hour);
     assert.equal(off.live, undefined);
   }
   stamp = "202612302358";

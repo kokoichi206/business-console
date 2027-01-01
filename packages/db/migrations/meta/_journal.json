@@ -22,6 +22,13 @@
       "when": 1798731510044,
       "tag": "0006_audience_days",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1798808511719,
+      "tag": "0007_normalize_publication_times",
+      "breakpoints": true
     }
   ]
 }

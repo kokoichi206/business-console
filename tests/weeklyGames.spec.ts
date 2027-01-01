@@ -5,7 +5,7 @@ import {
 } from "@business-console/contracts/site-events";
 import { expect, test, type Page } from "@playwright/test";
 
-const fetched = Date.parse("2026-12-30T12:00:00+09:00");
+const fetched = new Date("2026-12-30T12:00:00+09:00");
 const rows = [
   ["/a", "level_start", 10, 3, "recent"],
   ["/a", "level_start", 12, 3, "previous"],
@@ -49,11 +49,11 @@ test.beforeEach(async ({ page }) => {
     const input = gameIntervalRequest.parse(route.request().postDataJSON());
     return route.fulfill({
       json: {
-        latest: fetched + 8 * 60000,
+        latest: new Date(fetched.getTime() + 8 * 60000),
         end:
           input.end ??
           (input.minutes === "1440"
-            ? Date.parse("2026-12-30T00:00:00+09:00")
+            ? new Date("2026-12-30T00:00:00+09:00")
             : fetched),
         rows:
           input.minutes === "60"
@@ -508,7 +508,7 @@ test("速報で表と固定グラフを同じ分数にそろえ前の時間帯�
     const { provisional, end, current } = gameIntervalRequest.parse(
       route.request().postDataJSON(),
     );
-    const latest = fetched - 4 * 3600000;
+    const latest = new Date(fetched.getTime() - 4 * 3600000);
     const period = {
       covered: current ? 11 : 60,
       omitted: false,
@@ -520,7 +520,9 @@ test("速報で表と固定グラフを同じ分数にそろえ前の時間帯�
             latest,
             latestEnd: fetched,
             canOpenCurrent: true,
-            end: end ?? (current ? fetched + 3600000 : fetched),
+            end:
+              end ??
+              (current ? new Date(fetched.getTime() + 3600000) : fetched),
             observedMinutes: current ? 11 : undefined,
             rows: [],
             live: {

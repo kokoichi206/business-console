@@ -49,8 +49,7 @@ export async function listPublications(binding: D1Database) {
         JSON.parse(json),
       ),
     })
-    .from(p)
-    .orderBy(desc(p.published));
+    .from(p);
   return records.parse(rows);
 }
 export function targets(binding: D1Database) {

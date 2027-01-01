@@ -3,12 +3,14 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./time": "./src/time.ts",
     "./analytics": "./src/analytics.ts",
     "./publications": "./src/publications.ts",
     "./site-events": "./src/siteEvents.ts",
     "./google": "./src/google.ts"
   },
   "dependencies": {
+    "dayjs": "^1.11.23",
     "zod": "^4.6.7"
   }
 }

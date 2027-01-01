@@ -1,9 +1,10 @@
-import { day, hour } from "./analytics.ts";
+import { instant, jst, jstDay } from "./time.ts";
+import { day, minute } from "./analytics.ts";
 import { z } from "zod";
 export const siteIds = ["blog", "shop"] as const;
 export type SiteId = (typeof siteIds)[number];
 export const eventRow = z.tuple([
-  z.iso.date(),
+  jstDay,
   z.string().min(1),
   z.int().nonnegative(),
 ]);
@@ -12,7 +13,7 @@ export const siteReport = z.object({
   failed: z.boolean(),
   snapshot: z
     .object({
-      fetched: z.int(),
+      fetched: instant,
       rows: z.array(eventRow),
     })
     .nullable(),
@@ -33,8 +34,8 @@ export type PageRow = z.infer<typeof pageRow>;
 export const pageReports = z.array(
   z.object({
     id: z.enum(pageIds),
-    attempted: z.int().nullable(),
-    fetched: z.int().nullable(),
+    attempted: instant.nullable(),
+    fetched: instant.nullable(),
     rows: pageRow.array().nullable(),
   }),
 );
@@ -42,17 +43,22 @@ export type PageReport = z.infer<typeof pageReports>[number];
 
 export const gameInterval = z.enum(["30", "60", "1440"]);
 export type GameInterval = z.infer<typeof gameInterval>;
+const intervalEnd = instant.refine((date) => date.getTime() > 0);
+function atBoundary(end: Date, duration: number) {
+  const time = jst(end);
+  return time.diff(time.startOf("day")) % duration === 0;
+}
 export const gameIntervalRequest = z
   .object({
     minutes: gameInterval,
     provisional: z.boolean().optional(),
     current: z.boolean().optional(),
-    end: z.int().positive().optional(),
+    end: intervalEnd.optional(),
   })
   .refine(
     ({ minutes, end, provisional, current }) =>
       (!current || (provisional && minutes !== "1440" && end === undefined)) &&
-      (end === undefined || (end + 9 * hour) % (Number(minutes) * 60000) === 0),
+      (end === undefined || atBoundary(end, Number(minutes) * minute)),
   );
 export type GameIntervalRequest = z.infer<typeof gameIntervalRequest>;
 const observedMinutes = z.int().positive().max(59).optional();
@@ -74,9 +80,9 @@ export const gameIntervalReport = z.object({
     .optional(),
   canOpenCurrent: z.boolean().optional(),
   observedMinutes,
-  latestEnd: z.int().optional(),
-  latest: z.int().nullable(),
-  end: z.int(),
+  latestEnd: instant.optional(),
+  latest: instant.nullable(),
+  end: instant,
   rows: pageRow.array(),
 });
 export type GameIntervalReport = z.infer<typeof gameIntervalReport>;
@@ -85,13 +91,13 @@ export const trendIntervals = gameInterval.or(z.literal("week"));
 export type TrendInterval = z.infer<typeof trendIntervals>;
 export const trendBins = { "30": 24, "60": 24, "1440": 14, week: 8 };
 export function intervalLength(interval: TrendInterval) {
-  return interval === "week" ? 7 * day : Number(interval) * 60000;
+  return interval === "week" ? 7 * day : Number(interval) * minute;
 }
 export const gameTrendRequest = z
   .object({
     interval: trendIntervals,
     observedMinutes,
-    end: z.int().positive(),
+    end: intervalEnd,
     event: z.string().min(1),
   })
   .refine(
@@ -99,7 +105,7 @@ export const gameTrendRequest = z
       (observedMinutes === undefined ||
         ((interval === "30" || interval === "60") &&
           observedMinutes < Number(interval))) &&
-      (end + 9 * hour) % Math.min(day, intervalLength(interval)) === 0,
+      atBoundary(end, Math.min(day, intervalLength(interval))),
   );
 export type GameTrendRequest = z.infer<typeof gameTrendRequest>;
 export const gameTrendHistory = z.array(

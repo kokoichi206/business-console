@@ -2,6 +2,7 @@ import { useState } from "react";
 import { readCsv } from "./csv.ts";
 import {
   key,
+  publishedJst,
   batch,
   type Publication,
 } from "@business-console/contracts/publications";
@@ -37,12 +38,10 @@ export function Import({ existing }: { existing: Publication[] }) {
         sessionStorage.setItem(
           "preview",
           JSON.stringify(
-            preview.posts
-              .toSorted((a, b) => b.published.localeCompare(a.published))
-              .map((p) => ({
-                ...p,
-                metrics: p.metrics.toSorted((a, b) => b.at.localeCompare(a.at)),
-              })),
+            preview.posts.map((p) => ({
+              ...p,
+              metrics: p.metrics.toSorted((a, b) => b.at.localeCompare(a.at)),
+            })),
           ),
         );
       } else if (selection.size) {
@@ -132,7 +131,7 @@ export function Import({ existing }: { existing: Publication[] }) {
                   />
                   <span>
                     {p.url.includes("&lc=") ? "YouTube コメント" : p.channel}　
-                    {p.target}　{p.published.slice(0, 10)}
+                    {p.target}　{publishedJst(p.published, "YYYY-MM-DD")}
                     <small>{p.url}</small>
                   </span>
                 </label>

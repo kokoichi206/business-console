@@ -1,3 +1,4 @@
+import type { JstDay } from "@business-console/contracts/time";
 import type { D1Database } from "@cloudflare/workers-types";
 import { and, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
@@ -7,7 +8,7 @@ export async function saveLaunch(
   binding: D1Database,
   scope: string,
   path: string,
-  launched: number | null,
+  launched: Date | null,
 ) {
   const db = drizzle(binding);
   if (launched === null)
@@ -26,8 +27,8 @@ export async function saveLaunch(
 export async function acquireSync(
   binding: D1Database,
   scope: string,
-  started: number,
-  expiredBefore: number,
+  started: Date,
+  expiredBefore: Date,
 ) {
   const result = await drizzle(binding)
     .insert(runs)
@@ -43,8 +44,8 @@ export async function acquireSync(
 export async function finishSync(
   binding: D1Database,
   scope: string,
-  started: number,
-  finished: number,
+  started: Date,
+  finished: Date,
   error: string | null,
 ) {
   await drizzle(binding)
@@ -76,7 +77,7 @@ export async function saveDay(
 export async function gameHistory(
   binding: D1Database,
   scope: string,
-  since: string,
+  since: JstDay,
 ) {
   const db = drizzle(binding);
   const [history, dates, latest] = await db.batch([

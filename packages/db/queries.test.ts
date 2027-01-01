@@ -1,3 +1,10 @@
+import { storedPoint } from "@business-console/contracts/analytics";
+import {
+  calendarDay,
+  dateKey,
+  jstDay,
+  utcTimestamp,
+} from "@business-console/contracts/time";
 import type { Account } from "@business-console/contracts/google";
 import assert from "node:assert/strict";
 import { before, after, test } from "node:test";
@@ -26,12 +33,12 @@ const first: Publication = {
   channel: "Web",
   target: "demo",
   id: "1",
-  published: "2026-01-01",
+  published: calendarDay.parse("2026-01-01"),
   url: "https://example.com/a",
   metrics: [],
 };
 const metric = {
-  at: "2026-01-02T00:00:00Z",
+  at: utcTimestamp.parse("2026-01-02T00:00:00Z"),
   name: "rate",
   value: 0.5,
   unit: "%",
@@ -41,7 +48,7 @@ void test("同じ ID の別媒体を分離し再取り込みで同じ指標だ�
   const other: Publication = {
     ...first,
     channel: "X",
-    published: "2026-01-03",
+    published: calendarDay.parse("2026-01-03"),
     metrics: [metric],
   };
   const base = {
@@ -49,7 +56,11 @@ void test("同じ ID の別媒体を分離し再取り込みで同じ指標だ�
     metrics: [metric, { ...metric, unit: "回", value: 0 }],
   };
   await repo.importPublications(db, [base, other]);
-  const next = { ...metric, at: "2026-01-04T00:00:00Z", value: 0.75 };
+  const next = {
+    ...metric,
+    at: utcTimestamp.parse("2026-01-04T00:00:00Z"),
+    value: 0.75,
+  };
   const updated = {
     ...first,
     target: "renamed",
@@ -98,7 +109,7 @@ void test("大量の観測値から対象の最新 100 件だけを降順に返�
   const metrics = Array.from({ length: 250 }, (_, i) => ({
     ...metric,
     value: i,
-    at: new Date(Date.UTC(2026, 2, 1, 0, i)).toISOString(),
+    at: utcTimestamp.parse(new Date(Date.UTC(2026, 2, 1, 0, i)).toISOString()),
   }));
   await repo.importPublications(db, [
     { ...first, id: "bulk", target: "bulk", metrics },
@@ -115,67 +126,106 @@ void test("大量の観測値から対象の最新 100 件だけを降順に返�
   );
 });
 void test("同期の二重起動を防ぎ古い実行の終了で新しい実行を上書きしない", async () => {
-  assert(await repo.acquireSync(db, "run", 100, 0));
-  assert.equal(await repo.acquireSync(db, "run", 200, 100), false);
-  assert(await repo.acquireSync(db, "run", 201, 101));
-  await repo.finishSync(db, "run", 100, 210, "old");
-  assert.deepEqual((await repo.gameHistory(db, "run", "")).last, {
-    started: 201,
-    finished: null,
-    error: null,
-  });
-  await repo.finishSync(db, "run", 201, 220, "failed");
-  assert(await repo.acquireSync(db, "run", 221, 121));
+  assert(await repo.acquireSync(db, "run", new Date(100), new Date(0)));
+  assert.equal(
+    await repo.acquireSync(db, "run", new Date(200), new Date(100)),
+    false,
+  );
+  assert(await repo.acquireSync(db, "run", new Date(201), new Date(101)));
+  await repo.finishSync(db, "run", new Date(100), new Date(210), "old");
+  assert.deepEqual(
+    (await repo.gameHistory(db, "run", jstDay.parse("1970-01-01"))).last,
+    {
+      started: new Date(201),
+      finished: null,
+      error: null,
+    },
+  );
+  await repo.finishSync(db, "run", new Date(201), new Date(220), "failed");
+  assert(await repo.acquireSync(db, "run", new Date(221), new Date(121)));
 });
 void test("日別保存の新旧判定と期間境界および公開日時の更新と削除", async () => {
-  const row = { scope: "a", day: "2026-01-02", fetched: 2, payload: [] };
+  const row = {
+    scope: "a",
+    day: jstDay.parse("2026-01-02"),
+    fetched: new Date(2),
+    payload: [],
+  };
   await repo.saveDay(db, row);
   await repo.saveDay(db, {
     ...row,
-    fetched: 1,
-    payload: [[42, "/demo", "Direct", 1]],
+    fetched: new Date(1),
+    payload: [storedPoint.parse([42, "/demo", "Direct", 1])],
   });
   await repo.saveDay(db, { ...row, scope: "b" });
-  await repo.saveDay(db, { ...row, day: "2026-01-01" });
-  await repo.saveLaunch(db, "a", "/demo", 60_000);
-  await repo.saveLaunch(db, "a", "/demo", 120_000);
+  await repo.saveDay(db, { ...row, day: jstDay.parse("2026-01-01") });
+  await repo.saveLaunch(db, "a", "/demo", new Date(60_000));
+  await repo.saveLaunch(db, "a", "/demo", new Date(120_000));
   const result = await repo.gameHistory(db, "a", row.day);
-  assert.deepEqual(result.history, [{ day: row.day, fetched: 2, payload: [] }]);
-  assert.deepEqual(result.launches, [{ path: "/demo", launched: 120_000 }]);
+  assert.deepEqual(result.history, [
+    { day: row.day, fetched: new Date(2), payload: [] },
+  ]);
+  assert.deepEqual(result.launches, [
+    { path: "/demo", launched: new Date(120_000) },
+  ]);
   await repo.saveLaunch(db, "a", "/demo", null);
   assert.deepEqual((await repo.gameHistory(db, "a", row.day)).launches, []);
   assert.equal((await repo.fetchedDays(db, "a")).length, 2);
 });
 void test("サイトの失敗と遅延した応答では前回成功分を保持する", async () => {
-  await repo.saveSite(db, "s", 1, []);
-  await repo.saveSite(db, "s", 3, null);
-  await repo.saveSite(db, "s", 2, [["2026-01-01", "open", 1]]);
+  await repo.saveSite(db, "s", new Date(1), []);
+  await repo.saveSite(db, "s", new Date(3), null);
+  await repo.saveSite(db, "s", new Date(2), [
+    [jstDay.parse("2026-01-01"), "open", 1],
+  ]);
   assert.deepEqual(await repo.siteByScope(db, "s"), {
-    attempted: 3,
-    fetched: 1,
+    attempted: new Date(3),
+    fetched: new Date(1),
     payload: [],
   });
-  await repo.saveSite(db, "s", 3, [["2026-01-01", "open", 2]]);
+  await repo.saveSite(db, "s", new Date(3), [
+    [jstDay.parse("2026-01-01"), "open", 2],
+  ]);
   assert.deepEqual(await repo.siteByScope(db, "s"), {
-    attempted: 3,
-    fetched: 3,
-    payload: [["2026-01-01", "open", 2]],
+    attempted: new Date(3),
+    fetched: new Date(3),
+    payload: [[jstDay.parse("2026-01-01"), "open", 2]],
   });
 });
 void test("監視の対象と種別ごとに期限切れだけを削除し最新の失敗を返す", async () => {
-  const row = { scope: "a", kind: "live", observed: 1, payload: "{}" } as const;
-  await repo.storeSample(db, row, 0);
-  await repo.storeSample(db, { ...row, kind: "booth" }, 0);
-  await repo.storeSample(db, { ...row, scope: "b" }, 0);
-  await repo.storeSample(db, { ...row, observed: 2, payload: null }, 2);
-  await repo.storeSample(db, { ...row, observed: 2 }, 2);
-  assert.deepEqual(await repo.recentSample(db, "a", "live", 2), {
-    observed: 2,
+  const row = {
+    scope: "a",
+    kind: "live",
+    observed: new Date(1),
+    payload: "{}",
+  } as const;
+  await repo.storeSample(db, row, new Date(0));
+  await repo.storeSample(db, { ...row, kind: "booth" }, new Date(0));
+  await repo.storeSample(db, { ...row, scope: "b" }, new Date(0));
+  await repo.storeSample(
+    db,
+    { ...row, observed: new Date(2), payload: null },
+    new Date(2),
+  );
+  await repo.storeSample(db, { ...row, observed: new Date(2) }, new Date(2));
+  assert.deepEqual(await repo.recentSample(db, "a", "live", new Date(2)), {
+    observed: new Date(2),
     payload: null,
   });
-  assert.equal(await repo.recentSample(db, "a", "live", 3), undefined);
-  assert.equal((await repo.recentSample(db, "b", "live", 1))?.observed, 1);
-  assert.equal((await repo.recentSample(db, "a", "booth", 1))?.observed, 1);
+  assert.equal(
+    await repo.recentSample(db, "a", "live", new Date(3)),
+    undefined,
+  );
+  assert.equal(
+    (await repo.recentSample(db, "b", "live", new Date(1)))?.observed.getTime(),
+    1,
+  );
+  assert.equal(
+    (
+      await repo.recentSample(db, "a", "booth", new Date(1))
+    )?.observed.getTime(),
+    1,
+  );
   assert.equal(
     await db.prepare("SELECT count(*) AS n FROM monitor_samples").first("n"),
     3,
@@ -205,40 +255,50 @@ void test("移行前の 4 本で保存した行を後続のマイグレーショ
   await applyTestMigrations(legacy, migrations.slice(4, 5));
   await repo.saveDay(legacy, {
     scope: "other",
-    day: "2026-01-02",
-    fetched: 15,
+    day: jstDay.parse("2026-01-02"),
+    fetched: new Date(15),
     payload: [],
   });
   await applyTestMigrations(legacy, migrations.slice(5));
   assert.deepEqual(await repo.readAudience(legacy, "other"), []);
   await repo.saveDay(legacy, {
     scope: "other",
-    day: "2026-01-02",
-    fetched: 16,
+    day: jstDay.parse("2026-01-02"),
+    fetched: new Date(16),
     payload: [],
   });
   assert.deepEqual(await repo.fetchedDays(legacy, "other"), [
-    { day: "2026-01-02", fetched: 16 },
+    { day: jstDay.parse("2026-01-02"), fetched: new Date(16) },
   ]);
   assert.deepEqual(await repo.listPublications(legacy), [
     { ...first, id: "old", metrics: [metric] },
   ]);
-  assert.deepEqual(await repo.gameHistory(legacy, "demo", "2026-01-02"), {
-    history: [
-      { day: "2026-01-02", fetched: 10, payload: [[1, "/demo", "Direct", 2]] },
-    ],
-    launches: [{ path: "/demo", launched: 60000 }],
-    last: { started: 1, finished: 2, error: null },
-  });
+  assert.deepEqual(
+    await repo.gameHistory(legacy, "demo", jstDay.parse("2026-01-02")),
+    {
+      history: [
+        {
+          day: jstDay.parse("2026-01-02"),
+          fetched: new Date(10),
+          payload: [[1, "/demo", "Direct", 2]],
+        },
+      ],
+      launches: [{ path: "/demo", launched: new Date(60000) }],
+      last: { started: new Date(1), finished: new Date(2), error: null },
+    },
+  );
   assert.deepEqual(await repo.siteByScope(legacy, "demo"), {
-    attempted: 1,
-    fetched: 1,
+    attempted: new Date(1),
+    fetched: new Date(1),
     payload: [["2026-01-02", "open", 3]],
   });
-  assert.deepEqual(await repo.recentSample(legacy, "demo", "live", 0), {
-    observed: 1,
-    payload: null,
-  });
+  assert.deepEqual(
+    await repo.recentSample(legacy, "demo", "live", new Date(0)),
+    {
+      observed: new Date(1),
+      payload: null,
+    },
+  );
   await assert.rejects(
     legacy
       .prepare(
@@ -267,19 +327,19 @@ void test("複数の接続を分離し更新の逆転や再接続前の書き戻
   assert(source);
   const report = {
     service: a.service,
-    start: "2026-01-01",
-    end: "2026-01-28",
+    start: calendarDay.parse("2026-01-01"),
+    end: calendarDay.parse("2026-01-28"),
     rows: [],
   };
-  await repo.recordGoogleSync(db, source, 10, report);
-  await repo.recordGoogleSync(db, source, 20, null);
-  await repo.recordGoogleSync(db, source, 15, report);
+  await repo.recordGoogleSync(db, source, new Date(10), report);
+  await repo.recordGoogleSync(db, source, new Date(20), null);
+  await repo.recordGoogleSync(db, source, new Date(15), report);
   assert.deepEqual(await repo.googleReports(db), [
-    { ...a, report, attempted: 20, fetched: 10 },
+    { ...a, report, attempted: new Date(20), fetched: new Date(10) },
     { ...b, report: null, attempted: null, fetched: null },
   ]);
   await repo.connectGoogle(db, a, "third");
-  await repo.recordGoogleSync(db, source, 30, report);
+  await repo.recordGoogleSync(db, source, new Date(30), report);
   await repo.disconnectGoogle(db, b);
   assert.deepEqual(await repo.googleReports(db), [
     { ...a, report: null, attempted: null, fetched: null },
@@ -291,13 +351,13 @@ void test("ゲーム別の分単位の履歴を監視用の速報と分けて観
     for (const scope of ["demo", "game-minutes:demo", "game-minutes:other"])
       await repo.storeSample(
         db,
-        { scope, observed, kind: "live", payload: "[]" },
-        0,
+        { scope, observed: new Date(observed), kind: "live", payload: "[]" },
+        new Date(0),
       );
   }
   assert.deepEqual(
-    (await repo.gameMinuteSamples(db, "demo", 10, 30)).map(
-      (row) => row.observed,
+    (await repo.gameMinuteSamples(db, "demo", new Date(10), new Date(30))).map(
+      (row) => row.observed.getTime(),
     ),
     [10, 20],
   );
@@ -311,19 +371,22 @@ void test("日別の利用者はホストごとに保存し遅れて終わった
     players: null,
     games: [],
   };
-  const day = "2026-12-25";
-  const first = { day, fetched: 20, payload };
-  await repo.saveAudience(db, "a", [first, { ...first, day: "2026-12-24" }]);
+  const day = jstDay.parse("2026-12-25");
+  const first = { day, fetched: new Date(20), payload };
+  await repo.saveAudience(db, "a", [
+    first,
+    { ...first, day: jstDay.parse("2026-12-24") },
+  ]);
   await repo.saveAudience(db, "b", [first]);
   const corrected = {
     day,
-    fetched: 30,
+    fetched: new Date(30),
     payload: { ...payload, returning: { active: 1, total: 1 } },
   };
   await repo.saveAudience(db, "a", [corrected]);
   await repo.saveAudience(db, "a", [first]);
   assert.deepEqual(await repo.readAudience(db, "a"), [
-    { ...first, day: "2026-12-24" },
+    { ...first, day: jstDay.parse("2026-12-24") },
     corrected,
   ]);
   assert.deepEqual(await repo.readAudience(db, "b"), [first]);
@@ -332,25 +395,23 @@ void test("日別の利用者はホストごとに保存し遅れて終わった
 
 void test("当日未反映でも最新の保存日から 28 日と比較用の 7 日を返す", async () => {
   const dates = Array.from({ length: 36 }, (_, i) =>
-    new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+    dateKey(new Date(Date.UTC(2026, 0, 1 + i))),
   );
   for (let i = 0; i < dates.length; i += 9) {
     await repo.saveAudience(
       db,
       "lag",
-      dates
-        .slice(i, i + 9)
-        .map((day) => ({
-          day,
-          fetched: 1,
-          payload: {
-            site: { active: 1, total: 1 },
-            returning: null,
-            firstSession: null,
-            players: null,
-            games: [],
-          },
-        })),
+      dates.slice(i, i + 9).map((day) => ({
+        day,
+        fetched: new Date(1),
+        payload: {
+          site: { active: 1, total: 1 },
+          returning: null,
+          firstSession: null,
+          players: null,
+          games: [],
+        },
+      })),
     );
   }
   assert.deepEqual(

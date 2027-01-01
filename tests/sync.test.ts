@@ -1,3 +1,4 @@
+import { jstDay } from "@business-console/contracts/time";
 import { gameHistory, siteByScope, readAudience } from "@business-console/db";
 import { applyTestMigrations } from "@business-console/db/testing";
 import assert from "node:assert/strict";
@@ -225,7 +226,7 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
       const { history, last } = await gameHistory(
         db,
         config.property + "@" + config.host,
-        "",
+        jstDay.parse("1970-01-01"),
       );
       assert(last?.finished);
       return {
@@ -252,7 +253,7 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
         );
         assert(row);
         return {
-          ok: row.attempted === row.fetched,
+          ok: row.attempted.getTime() === row.fetched?.getTime(),
           events: row.payload?.[0]?.[2],
         };
       }),

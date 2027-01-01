@@ -4,9 +4,9 @@ import { type compare } from "./compare.ts";
 import { SortHeader } from "../../components/SortHeader.tsx";
 import { Choice } from "../../components/Choice.tsx";
 import { Fragment, useSyncExternalStore, type ReactNode } from "react";
-import { day, jst } from "@business-console/contracts/analytics";
+import { jst } from "@business-console/contracts/time";
 type Game = ReturnType<typeof compare>[number];
-const time = (t: number) => jst(t).slice(5).replace("T", " ");
+const time = (t: Date) => jst(t).format("MM-DD HH:mm");
 const mobile = matchMedia("(max-width: 800px)");
 function subscribe(listener: () => void) {
   mobile.addEventListener("change", listener);
@@ -90,9 +90,9 @@ export function GameComparison({
           {initial && (
             <small>
               {selected.daily
-                ? time(selected.start).slice(0, 5) +
+                ? jst(selected.start).format("MM-DD") +
                   "〜" +
-                  time(selected.stop - day).slice(0, 5)
+                  jst(selected.stop).subtract(1, "day").format("MM-DD")
                 : time(selected.start) + "〜" + time(selected.stop)}
             </small>
           )}

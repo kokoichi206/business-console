@@ -14,8 +14,8 @@ void test("直近の週間開始人数だけを渡し、回数や前週を含め
 });
 void test("隣接する 5 分間だけを比較し、古い定時処理は上書きしない", () => {
   const last = { version: 1, observed: 5000, active5: { one: 9 } };
-  assert.deepEqual(previousWindow(last, 300001), last.active5);
-  assert.equal(previousWindow(last, 601000), null);
-  assert.equal(previousWindow(null, 300000), null);
-  assert.throws(() => previousWindow(last, 4999));
+  assert.deepEqual(previousWindow(last, new Date(300001)), last.active5);
+  assert.equal(previousWindow(last, new Date(601000)), null);
+  assert.equal(previousWindow(null, new Date(300000)), null);
+  assert.throws(() => previousWindow(last, new Date(4999)));
 });

@@ -35,6 +35,10 @@ npx wrangler d1 execute business-console --local --command "SELECT name, applied
 
 [投稿の一括保存](src/publications.ts) は JSON をバインドした 2 文を同じ D1 バッチで実行します。これで [D1 のバインド変数上限](https://developers.cloudflare.com/d1/platform/limits/)に収めながら、観測値の保存に失敗した場合に投稿だけが残るのを防ぎます。
 
+## 投稿日時の正規化
+
+[0007](migrations/0007_normalize_publication_times.sql) は観測日時と時刻付きの公開日時を UTC のミリ秒精度にそろえます。公開日だけの値は維持します。同じ投稿・指標・単位で同じ瞬間の観測が重なる場合は主キー制約で移行が止まります。入力元でどの値が正しいか確認し、重複を解消してから再適用します。移行開始から新しい Worker への切り替えまでは投稿の取り込みを止め、旧版で異なる表記が再登録されるのを防ぎます。
+
 ## 本番で旧 Worker が動く時間を考慮する
 
 [本番配信](../../scripts/deploy.sh)は新しい Worker をアップロードし、[差分判定](../../scripts/deploy-changes.sh)で選んだ D1 更新が成功してからトラフィックを切り替えます。切り替えに失敗しても適用済みの SQL は残ります。

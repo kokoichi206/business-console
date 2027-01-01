@@ -1,7 +1,9 @@
+import type { Publication } from "@business-console/contracts/publications";
+import type { JstDay, UtcTimestamp } from "@business-console/contracts/time";
 import type { Report } from "@business-console/contracts/google";
 import type {
   DailyAudience,
-  Point,
+  StoredPoint,
 } from "@business-console/contracts/analytics";
 import type {
   SiteReport,
@@ -22,7 +24,7 @@ export const publications = sqliteTable(
     channel: text().notNull(),
     id: text().notNull(),
     target: text().notNull(),
-    published: text().notNull(),
+    published: text().$type<Publication["published"]>().notNull(),
     url: text().notNull(),
   },
   (t) => [primaryKey({ columns: [t.channel, t.id] })],
@@ -34,7 +36,7 @@ export const observations = sqliteTable(
     channel: text().notNull(),
     id: text().notNull(),
     name: text().notNull(),
-    at: text().notNull(),
+    at: text().$type<UtcTimestamp>().notNull(),
     value: real().notNull(),
     unit: text().notNull(),
   },
@@ -51,17 +53,17 @@ export const days = sqliteTable(
   "analytics_days",
   {
     scope: text().notNull(),
-    day: text().notNull(),
-    fetched: integer().notNull(),
-    payload: text({ mode: "json" }).$type<Point[]>().notNull(),
+    day: text().$type<JstDay>().notNull(),
+    fetched: integer({ mode: "timestamp_ms" }).notNull(),
+    payload: text({ mode: "json" }).$type<StoredPoint[]>().notNull(),
   },
   (t) => [primaryKey({ columns: [t.scope, t.day] })],
 );
 
 export const runs = sqliteTable("analytics_runs", {
   scope: text().primaryKey(),
-  started: integer().notNull(),
-  finished: integer(),
+  started: integer({ mode: "timestamp_ms" }).notNull(),
+  finished: integer({ mode: "timestamp_ms" }),
   error: text(),
 });
 
@@ -70,15 +72,15 @@ export const launches = sqliteTable(
   {
     scope: text().notNull(),
     path: text().notNull(),
-    launched: integer().notNull(),
+    launched: integer({ mode: "timestamp_ms" }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.scope, t.path] })],
 );
 
 export const sites = sqliteTable("site_reports", {
   scope: text().primaryKey(),
-  attempted: integer().notNull(),
-  fetched: integer(),
+  attempted: integer({ mode: "timestamp_ms" }).notNull(),
+  fetched: integer({ mode: "timestamp_ms" }),
   payload: text({ mode: "json" }).$type<
     NonNullable<SiteReport["snapshot"]>["rows"] | PageRow[]
   >(),
@@ -89,7 +91,7 @@ export const samples = sqliteTable(
   {
     scope: text().notNull(),
     kind: text({ enum: ["live", "bite", "booth"] }).notNull(),
-    observed: integer().notNull(),
+    observed: integer({ mode: "timestamp_ms" }).notNull(),
     payload: text(),
   },
   (t) => [primaryKey({ columns: [t.scope, t.kind, t.observed] })],
@@ -103,8 +105,8 @@ export const googleAccounts = sqliteTable(
     name: text().notNull(),
     zone: text().notNull(),
     credential: text().notNull(),
-    attempted: integer(),
-    fetched: integer(),
+    attempted: integer({ mode: "timestamp_ms" }),
+    fetched: integer({ mode: "timestamp_ms" }),
     report: text({ mode: "json" }).$type<Report>(),
   },
   (t) => [primaryKey({ columns: [t.service, t.id] })],
@@ -114,8 +116,8 @@ export const audienceDays = sqliteTable(
   "audience_days",
   {
     scope: text().notNull(),
-    day: text().notNull(),
-    fetched: integer().notNull(),
+    day: text().$type<JstDay>().notNull(),
+    fetched: integer({ mode: "timestamp_ms" }).notNull(),
     payload: text({ mode: "json" }).$type<DailyAudience>().notNull(),
   },
   (t) => [primaryKey({ columns: [t.scope, t.day] })],

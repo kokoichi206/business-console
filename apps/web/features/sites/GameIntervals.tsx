@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { jst, dateKey, day } from "@business-console/contracts/analytics";
+import { dateKey, jst, shifted } from "@business-console/contracts/time";
+import { day } from "@business-console/contracts/analytics";
 import {
   gameIntervalReport,
   type GameInterval,
@@ -8,17 +9,14 @@ import {
 import { RefreshButton } from "../../components/RefreshButton.tsx";
 import { GameEventTable, type EventOrder } from "./GameEventTable.tsx";
 
-function time(at: number) {
-  return jst(at).slice(5).replace("-", "/").replace("T", " ");
+function time(at: Date) {
+  return jst(at).format("MM/DD HH:mm");
 }
 
-function range(start: number, end: number) {
-  if (end - start === day) return dateKey(start);
-  return (
-    time(start) +
-    "〜" +
-    (time(end).endsWith("00:00") ? "24:00" : time(end).slice(6))
-  );
+function range(start: Date, end: Date) {
+  if (end.getTime() - start.getTime() === day) return dateKey(start);
+  const until = jst(end).format("HH:mm");
+  return time(start) + "〜" + (until === "00:00" ? "24:00" : until);
 }
 
 export function GameIntervals({
@@ -33,18 +31,19 @@ export function GameIntervals({
   const [report, setReport] = useState<GameIntervalReport | null>();
   const [busy, setBusy] = useState(true);
   const [failed, setFailed] = useState(false);
-  const duration = Number(minutes) * 60000;
+  const adjacent = (end: Date, steps: number) =>
+    shifted(end, steps * Number(minutes), "minute");
 
-  const span = report?.observedMinutes
-    ? report.observedMinutes * 60000
-    : duration;
   const latestEnd = report?.latestEnd ?? report?.latest;
   const history =
-    report && latestEnd != null && report.end + duration <= latestEnd;
-  const openCurrent = report?.canOpenCurrent && report.end === report.latestEnd;
+    report && latestEnd != null && adjacent(report.end, 1) <= latestEnd;
+  const openCurrent =
+    report?.canOpenCurrent &&
+    report.end.getTime() === report.latestEnd?.getTime();
   const live = report?.live;
-  const width = span / 60000;
-  async function load(end?: number, current = false) {
+  const width = report?.observedMinutes ?? Number(minutes);
+  const period = (start: Date) => range(start, shifted(start, width, "minute"));
+  async function load(end?: Date, current = false) {
     setBusy(true);
     setFailed(false);
     try {
@@ -72,15 +71,10 @@ export function GameIntervals({
       <div className="line interval-nav">
         {report && (
           <div>
-            <strong>
-              {range(report.end - duration, report.end - duration + span)}
-            </strong>
+            <strong>{period(adjacent(report.end, -1))}</strong>
             <small>
               {minutes === "1440" ? "前日" : "前区間"}{" "}
-              {range(
-                report.end - 2 * duration,
-                report.end - 2 * duration + span,
-              )}
+              {period(adjacent(report.end, -2))}
             </small>
           </div>
         )}
@@ -89,7 +83,7 @@ export function GameIntervals({
             <>
               <button
                 disabled={busy}
-                onClick={() => void load(report.end - duration)}
+                onClick={() => void load(adjacent(report.end, -1))}
               >
                 前へ
               </button>
@@ -98,7 +92,7 @@ export function GameIntervals({
                 onClick={() =>
                   openCurrent
                     ? void load(undefined, true)
-                    : void load(report.end + duration)
+                    : void load(adjacent(report.end, 1))
                 }
               >
                 次へ

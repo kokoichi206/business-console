@@ -1,3 +1,8 @@
+import {
+  dayInZone,
+  calendarDay,
+  type CalendarDay,
+} from "@business-console/contracts/time";
 import { z } from "zod";
 import { get } from "./googleGet.ts";
 import {
@@ -13,12 +18,6 @@ import {
 } from "@business-console/contracts/google";
 
 const api = "https://www.googleapis.com/youtube/v3/";
-const pacific = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "America/Los_Angeles",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
 const channel = z.object({
   items: z.tuple([
     z.object({
@@ -90,7 +89,10 @@ async function publicUploads(id: string, token: string) {
         id: v.id,
         title: v.snippet.title,
         published: v.snippet.publishedAt,
-        pacificDay: pacific.format(Date.parse(v.snippet.publishedAt)),
+        pacificDay: dayInZone(
+          new Date(v.snippet.publishedAt),
+          "America/Los_Angeles",
+        ),
         duration: seconds(v.contentDetails.duration),
       }),
     )
@@ -105,8 +107,8 @@ const response = z.object({
 async function query(
   id: string,
   token: string,
-  startDate: string,
-  endDate: string,
+  startDate: CalendarDay,
+  endDate: CalendarDay,
   dimensions: string,
   columns: string,
   ids: string[],
@@ -132,8 +134,8 @@ async function query(
 async function stats(
   id: string,
   token: string,
-  start: string,
-  end: string,
+  start: CalendarDay,
+  end: CalendarDay,
   uploads: Upload[],
 ) {
   const ids = uploads.map((v) => v.id);
@@ -178,8 +180,8 @@ async function stats(
 export async function fetchComparison(
   id: string,
   token: string,
-  start: string,
-  end: string,
+  start: CalendarDay,
+  end: CalendarDay,
 ): Promise<Comparison> {
   const uploads = await publicUploads(id, token);
   if (!uploads.length) return { uploads, through: null, stats: [] };
@@ -195,7 +197,7 @@ export async function fetchComparison(
   );
   const through =
     days
-      .map((row) => z.iso.date().parse(row[0]))
+      .map((row) => calendarDay.parse(row[0]))
       .sort()
       .at(-1) ?? null;
   return {
@@ -207,11 +209,14 @@ export async function fetchComparison(
 export async function comparePublished(
   id: string,
   token: string,
-  start: string,
+  start: CalendarDay,
   comparison: Comparison,
   window: Exclude<VideoWindow, "recent">,
 ) {
-  const periods = new Map<string, { end: string; videos: Upload[] }>();
+  const periods = new Map<
+    CalendarDay,
+    { end: CalendarDay; videos: Upload[] }
+  >();
   for (const video of comparison.uploads) {
     const range = videoPeriod(video, window, start, comparison.through);
     if (!range) continue;
@@ -228,8 +233,8 @@ export async function comparePublished(
 export async function retentionByVideo(
   id: string,
   token: string,
-  start: string,
-  end: string,
+  start: CalendarDay,
+  end: CalendarDay,
   video: string,
 ) {
   return retention.parse(

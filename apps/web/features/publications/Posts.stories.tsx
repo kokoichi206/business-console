@@ -1,8 +1,8 @@
 import preview from "../../.storybook/preview.tsx";
 import { expect } from "storybook/test";
 import { Posts } from "./Posts.tsx";
-import type { Publication } from "@business-console/contracts/publications";
-const post: Publication = {
+import { publication } from "@business-console/contracts/publications";
+const post = publication.parse({
   channel: "Web",
   id: "sample",
   target: "制作日誌",
@@ -12,7 +12,7 @@ const post: Publication = {
     { at: "2026-01-02T12:00:00+09:00", name: "表示", value: 102, unit: "回" },
     { at: "2026-01-01T12:00:00+09:00", name: "表示", value: 88, unit: "回" },
   ],
-};
+});
 const meta = preview.meta({
   title: "Publications/Posts",
   component: Posts,

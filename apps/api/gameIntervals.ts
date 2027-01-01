@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { dateKey, day, jst } from "@business-console/contracts/analytics";
+import {
+  dateKey,
+  instant,
+  jst,
+  shifted,
+} from "@business-console/contracts/time";
+import { minute } from "@business-console/contracts/analytics";
 import {
   type GameIntervalRequest,
   type GameIntervalReport,
@@ -22,17 +28,24 @@ const latestEvent = z.object({
     .optional(),
 });
 
-export function minuteRange(start: number, stop: number) {
-  const values = Array.from({ length: (stop - start) / 60000 }, (_, i) =>
-    jst(start + i * 60000).replace(/\D/g, ""),
+export function minuteRange(start: Date, stop: Date) {
+  const from = jst(start);
+  const values = Array.from(
+    { length: (stop.getTime() - start.getTime()) / minute },
+    (_, i) => from.add(i, "minute").format("YYYYMMDDHHmm"),
   );
   return {
-    dateRanges: [{ startDate: dateKey(start), endDate: dateKey(stop - 1) }],
+    dateRanges: [
+      {
+        startDate: dateKey(start),
+        endDate: dateKey(shifted(stop, -1, "millisecond")),
+      },
+    ],
     filter: { fieldName: "dateHourMinute", inListFilter: { values } },
   };
 }
 
-function clockRange(start: number, stop: number, host: object) {
+function clockRange(start: Date, stop: Date, host: object) {
   const { dateRanges, filter } = minuteRange(start, stop);
   return {
     dateRanges,
@@ -43,7 +56,7 @@ function clockRange(start: number, stop: number, host: object) {
 export async function gameIntervals(
   env: Bindings,
   input: GameIntervalRequest,
-  now: number,
+  now: Date,
 ): Promise<GameIntervalReport | null> {
   const cfg = connection(env);
   const token = await access(cfg);
@@ -64,11 +77,16 @@ export async function gameIntervals(
   };
   const daily = input.minutes === "1440";
   const provisional = !daily && input.provisional;
-  let latest: number | null = now;
+  let latest: Date | null = now;
   if (!daily) {
     const recent = latestEvent.parse(
       await run({
-        dateRanges: [{ startDate: dateKey(now - day), endDate: dateKey(now) }],
+        dateRanges: [
+          {
+            startDate: dateKey(shifted(now, -1, "day")),
+            endDate: dateKey(now),
+          },
+        ],
         dimensions: [{ name: "dateHourMinute" }],
         metrics: [{ name: "eventCount" }],
         dimensionFilter: host,
@@ -80,38 +98,43 @@ export async function gameIntervals(
     );
     const stamp = recent.rows?.[0]?.dimensionValues[0].value;
     latest = stamp
-      ? Date.parse(
+      ? instant.parse(
           stamp.replace(/^(....)(..)(..)(..)(..)$/, "$1-$2-$3T$4:$5:00+09:00"),
         )
       : null;
   }
-  const duration = Number(input.minutes) * 60000;
-  const boundary = Math.floor(now / duration) * duration;
-  const elapsed = Math.floor((now - boundary) / 60000);
   if (latest === null && !provisional) return null;
-  const latestEnd = daily
-    ? Date.parse(dateKey(now) + "T00:00:00+09:00")
-    : provisional || latest === null
-      ? boundary
-      : Math.floor(latest / duration) * duration;
+  const minutes = Number(input.minutes);
+  function boundary(at: Date) {
+    const time = jst(at);
+    const midnight = time.startOf("day");
+    const periods = Math.floor(time.diff(midnight, "minute") / minutes);
+    return midnight.add(periods * minutes, "minute").toDate();
+  }
+  const latestEnd = boundary(provisional || latest === null ? now : latest);
+  const elapsed = Math.floor((now.getTime() - latestEnd.getTime()) / minute);
   const current = input.current && elapsed > 0;
-  const end = current ? boundary + duration : (input.end ?? latestEnd);
-  const span = current ? elapsed * 60000 : duration;
-  const start = end - duration;
-  const recentStop = start + span;
-  const previousStop = recentStop - duration;
+  const end = current
+    ? shifted(latestEnd, minutes, "minute")
+    : (input.end ?? latestEnd);
+  const start = shifted(end, -minutes, "minute");
+  const previousStart = shifted(start, -minutes, "minute");
+  const recentStop = current ? shifted(start, elapsed, "minute") : end;
+  const previousStop = current
+    ? shifted(previousStart, elapsed, "minute")
+    : start;
   const realtime =
     provisional && (latest === null || recentStop > latest)
-      ? await livePages(env, token, now, start - duration, recentStop)
+      ? await livePages(env, token, now, previousStart, recentStop)
       : undefined;
-  async function period(side: "recent" | "previous", stop: number) {
-    const date = dateKey(stop - duration);
+  async function period(side: "recent" | "previous", start: Date, stop: Date) {
+    const date = dateKey(start);
     const periodRange = daily
       ? {
           dateRanges: [{ startDate: date, endDate: date }],
           dimensionFilter: host,
         }
-      : clockRange(stop - duration, stop - duration + span, host);
+      : clockRange(start, stop, host);
     return parsePages(
       await run({
         ...periodRange,
@@ -128,13 +151,13 @@ export async function gameIntervals(
         recent: realtime(start, recentStop),
         previous:
           latest === null || previousStop > latest
-            ? realtime(start - duration, previousStop)
+            ? realtime(previousStart, previousStop)
             : undefined,
       }
     : undefined;
   const rows = await Promise.all([
-    live ? [] : period("recent", end),
-    live?.previous ? [] : period("previous", start),
+    live ? [] : period("recent", start, recentStop),
+    live?.previous ? [] : period("previous", previousStart, previousStop),
   ]);
   return {
     latest,

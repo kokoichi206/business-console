@@ -46,7 +46,7 @@ const meta = preview.meta({
   component: GameEventTable,
   args: {
     interval: "week",
-    end: Date.parse("2026-12-31T00:00:00+09:00"),
+    end: new Date("2026-12-31T00:00:00+09:00"),
     rows,
     requested: "invite_open",
     ascending: false,

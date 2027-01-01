@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { realtimeStarts } from "@business-console/contracts/analytics";
+import type { RealtimeStarts } from "@business-console/contracts/analytics";
 import { access, connection, post } from "./analytics.ts";
 import type { Bindings } from "./app.ts";
 
@@ -26,7 +26,10 @@ const report = z.object({
   totals: z.tuple([z.object({ metricValues: count.optional() })]),
 });
 
-export function readRealtimeStarts(raw: unknown, fetched: number) {
+export function readRealtimeStarts(
+  raw: unknown,
+  fetched: Date,
+): RealtimeStarts {
   const { rows, rowCount, totals } = report.parse(raw);
   const byMinute = new Map(
     rows.map((r) => [r.dimensionValues[0].value, r.metricValues[0].value]),
@@ -45,13 +48,13 @@ export function readRealtimeStarts(raw: unknown, fetched: number) {
       : counts.reduce((sum, n) => sum + n, 0) !== total)
   )
     throw Error("incomplete realtime report");
-  return realtimeStarts.parse({ fetched, counts });
+  return { fetched, counts };
 }
 
 export async function fetchRealtimeStarts(env: Bindings) {
   const config = connection(env);
   const token = await access(config);
-  const fetched = Date.now();
+  const fetched = new Date();
   const raw = await post(
     "https://analyticsdata.googleapis.com/v1beta/properties/" +
       config.property +

@@ -11,7 +11,7 @@ import {
   type VideoWindow,
   type VideoStats,
 } from "@business-console/contracts/google";
-import { jst } from "@business-console/contracts/analytics";
+import { jst, type CalendarDay } from "@business-console/contracts/time";
 import { Choice } from "../../components/Choice.tsx";
 import { formatCount } from "../../formatCount.ts";
 import { request } from "./request.ts";
@@ -22,7 +22,7 @@ type Controls = {
 };
 type Channel = {
   id: string;
-  start: string;
+  start: CalendarDay;
   comparison: Comparison;
   period: VideoWindow;
 };
@@ -192,7 +192,7 @@ function VideoList({
                 <span>
                   <strong>{video.title}</strong>
                   <small>
-                    {jst(Date.parse(video.published)).replace("T", " ")} ·{" "}
+                    {jst(video.published).format("YYYY-MM-DD HH:mm")} ·{" "}
                     {video.duration} 秒 {type && (labels.get(type) ?? type)}
                   </small>
                 </span>
@@ -341,7 +341,7 @@ export function Videos({ query, filter }: Controls) {
               onChange={(v) => filter("channel", v)}
             />
           </div>
-          {selected.attempted !== selected.fetched && (
+          {selected.attempted?.getTime() !== selected.fetched?.getTime() && (
             <p role="alert">
               更新に失敗しました。前回取得した実績を表示します。
             </p>
@@ -351,7 +351,7 @@ export function Videos({ query, filter }: Controls) {
               <small>
                 直近のアップロード 50 件のうち公開動画が対象。
                 {selected.fetched &&
-                  jst(selected.fetched).replace("T", " ")}{" "}
+                  jst(selected.fetched).format("YYYY-MM-DD HH:mm")}{" "}
                 取得（日本時間）
               </small>
               <div className="comparison-tools">

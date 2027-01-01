@@ -144,7 +144,7 @@ export function GameEventTable({
 }: EventOrder & {
   rows: PageRow[];
   live?: GameIntervalReport["live"];
-  end: number;
+  end: Date;
   interval: GameInterval | "week";
   observedMinutes?: number | undefined;
 }) {

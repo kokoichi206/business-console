@@ -1,3 +1,4 @@
+import { jstDay } from "@business-console/contracts/time";
 import preview from "../../.storybook/preview.tsx";
 import { fn } from "storybook/test";
 import { SiteTable } from "./SiteTable.tsx";
@@ -19,10 +20,10 @@ const meta = preview.meta({
       id: "blog",
       failed: false,
       snapshot: {
-        fetched: Date.parse("2026-01-02T14:30:00+09:00"),
+        fetched: new Date("2026-01-02T14:30:00+09:00"),
         rows: [
-          ["2026-01-02", "page_view", 123],
-          ["2026-01-02", "first_visit", 16],
+          [jstDay.parse("2026-01-02"), "page_view", 123],
+          [jstDay.parse("2026-01-02"), "first_visit", 16],
         ],
       },
     },

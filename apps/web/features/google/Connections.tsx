@@ -9,7 +9,7 @@ import {
   type Report,
   type Service,
 } from "@business-console/contracts/google";
-import { jst } from "@business-console/contracts/analytics";
+import { jst } from "@business-console/contracts/time";
 import { RefreshButton } from "../../components/RefreshButton.tsx";
 import { formatCount } from "../../formatCount.ts";
 
@@ -242,7 +242,7 @@ export function Connections({ query }: { query: URLSearchParams }) {
                   <small>
                     {a.id}　集計時間帯 {a.zone}
                   </small>
-                  {a.attempted !== a.fetched && (
+                  {a.attempted?.getTime() !== a.fetched?.getTime() && (
                     <p role="alert">
                       更新に失敗しました。
                       {a.report ? "前回の実績を表示しています。" : ""}
@@ -251,7 +251,8 @@ export function Connections({ query }: { query: URLSearchParams }) {
                   )}
                   {a.fetched !== null && (
                     <small>
-                      取得日時 {jst(a.fetched).replace("T", " ")}（日本時間）
+                      取得日時 {jst(a.fetched).format("YYYY-MM-DD HH:mm")}
+                      （日本時間）
                     </small>
                   )}
                   {a.report ? (

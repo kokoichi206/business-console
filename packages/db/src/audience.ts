@@ -2,7 +2,7 @@ import type { D1Database } from "@cloudflare/workers-types";
 import { desc, eq, lt, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {
-  audienceHistory,
+  dailyAudience,
   type AudienceHistory,
 } from "@business-console/contracts/analytics";
 import { audienceDays as table } from "./schema.ts";
@@ -41,5 +41,9 @@ export async function readAudience(binding: D1Database, scope: string) {
     .where(eq(table.scope, scope))
     .orderBy(desc(table.day))
     .limit(28 + 7);
-  return audienceHistory.parse(latest.reverse());
+  return latest.reverse().map(({ day, fetched, payload }) => ({
+    day,
+    fetched,
+    payload: dailyAudience.parse(payload),
+  }));
 }

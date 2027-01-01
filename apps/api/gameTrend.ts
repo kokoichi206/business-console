@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { dateKey, day, hour, jst } from "@business-console/contracts/analytics";
+import { dateKey, jst, shifted } from "@business-console/contracts/time";
+import { day, hour } from "@business-console/contracts/analytics";
 import {
   gameTrendHistory,
   intervalLength,
@@ -32,15 +33,15 @@ export async function gameTrend(
   const token = await access(cfg);
   const duration = intervalLength(interval);
   // 表とグラフの取得時刻のずれで値が変わらないように、末尾の 2 区間は表の値を使う。
-  const start = end - trendBins[interval] * duration;
-  const stop = end - 2 * duration;
+  const start = shifted(end, -trendBins[interval] * duration, "millisecond");
+  const stop = shifted(end, -2 * duration, "millisecond");
   const history: GameTrendHistory = Array.from(
     { length: trendBins[interval] - 2 },
     () => [],
   );
   async function query(
-    from: number,
-    to: number,
+    from: Date,
+    to: Date,
     dimensions: string[],
     filters: object[],
   ) {
@@ -50,7 +51,12 @@ export async function gameTrend(
           cfg.property +
           ":runReport",
         JSON.stringify({
-          dateRanges: [{ startDate: dateKey(from), endDate: dateKey(to - 1) }],
+          dateRanges: [
+            {
+              startDate: dateKey(from),
+              endDate: dateKey(shifted(to, -1, "millisecond")),
+            },
+          ],
           dimensions: dimensions.map((name) => ({ name })),
           metrics: [{ name: "eventCount" }, { name: "totalUsers" }],
           dimensionFilter: {
@@ -72,8 +78,13 @@ export async function gameTrend(
     // 複数の期間を 1 レポートに含めると未報告の行がゼロで埋まる。
     await Promise.all(
       history.map(async (bin, i) => {
-        const from = start + i * duration;
-        const rows = await query(from, from + duration, ["pagePath"], []);
+        const from = shifted(start, i * duration, "millisecond");
+        const rows = await query(
+          from,
+          shifted(from, duration, "millisecond"),
+          ["pagePath"],
+          [],
+        );
         for (const { dims, metricValues } of rows)
           bin.push([...pathOnly.parse(dims), ...metricValues]);
       }),
@@ -81,10 +92,7 @@ export async function gameTrend(
   } else {
     const daily = duration === day;
     const dimension = daily ? "date" : "dateHour";
-    const key = (at: number) =>
-      jst(at)
-        .replace(/\D/g, "")
-        .slice(0, daily ? 8 : 10);
+    const key = (at: Date) => jst(at).format(daily ? "YYYYMMDD" : "YYYYMMDDHH");
     // 時間ごとの前半と後半を別々に絞り、各区間内の重複を GA4 で除く。
     const parts = duration === hour / 2 ? 2 : 1;
     async function part(offset: number) {
@@ -92,13 +100,13 @@ export async function gameTrend(
       const minutes: string[] = [];
       for (const [i, bin] of history.entries()) {
         if (i % parts !== offset) continue;
-        const at = start + i * duration;
+        const at = shifted(start, i * duration, "millisecond");
         bins.set(key(at), bin);
         if (!daily)
           minutes.push(
             ...minuteRange(
               at,
-              at + (observedMinutes ?? Number(interval)) * 60000,
+              shifted(at, observedMinutes ?? Number(interval), "minute"),
             ).filter.inListFilter.values,
           );
       }

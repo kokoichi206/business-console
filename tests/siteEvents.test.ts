@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { jstDay } from "@business-console/contracts/time";
 import { parseEvents } from "../apps/api/siteEvents.ts";
 void test("サイトの集計では期間外の行と欠落のある応答を拒否する", () => {
-  const date = "2026-12-29";
+  const date = jstDay.parse("2026-12-29");
+  const next = jstDay.parse("2026-12-30");
   const metadata = { timeZone: "Asia/Tokyo" };
   const report = {
     metadata,
@@ -15,7 +17,7 @@ void test("サイトの集計では期間外の行と欠落のある応答を拒
     ],
   };
   assert.deepEqual(parseEvents(report, date, date), [[date, "select_item", 3]]);
-  assert.throws(() => parseEvents(report, "2026-12-30", "2026-12-30"));
+  assert.throws(() => parseEvents(report, next, next));
   assert.throws(() => parseEvents({ ...report, rowCount: 2 }, date, date));
   assert.throws(() =>
     parseEvents(

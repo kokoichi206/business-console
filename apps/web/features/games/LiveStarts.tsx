@@ -1,6 +1,6 @@
+import { jst } from "@business-console/contracts/time";
 import { useEffect, useState } from "react";
 import {
-  jst,
   realtimeStarts,
   type RealtimeStarts,
 } from "@business-console/contracts/analytics";
@@ -80,7 +80,10 @@ export function StartPulse({
   const peak = counts && Math.max(1, ...counts);
   const total = counts?.reduce((sum, n) => sum + n, 0);
   const clock = (index: number) =>
-    report && jst(report.fetched - (29 - index) * 60000).slice(11);
+    report &&
+    jst(report.fetched)
+      .subtract(29 - index, "minute")
+      .format("HH:mm");
   return (
     <section className="live-starts" aria-label="直近 30 分の開始速報">
       <div className="live-summary">
@@ -149,8 +152,7 @@ export function StartPulse({
         <RefreshButton target="開始速報" busy={busy} onClick={refresh} />
         <small>
           {report
-            ? jst(report.fetched).slice(5).replace("T", " ") +
-              " 取得（日本時間）"
+            ? jst(report.fetched).format("MM-DD HH:mm") + " 取得（日本時間）"
             : busy
               ? "取得中…"
               : ""}

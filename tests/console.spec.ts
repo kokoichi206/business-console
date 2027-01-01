@@ -157,16 +157,20 @@ test("比較の時間範囲と流入経路を切り替える", async ({ page }) 
         days: [
           {
             day: "2026-11-02",
-            fetched: when + 12 * 3600000,
+            fetched: new Date(when + 12 * 3600000),
             points: [
-              [when, game, "Direct", 3],
-              [when + 4 * 3600000, "/alpha", "Direct", 1],
-              [when + 4 * 3600000, game, "Organic Search", 7],
+              [new Date(when), game, "Direct", 3],
+              [new Date(when + 4 * 3600000), "/alpha", "Direct", 1],
+              [new Date(when + 4 * 3600000), game, "Organic Search", 7],
             ],
           },
-          { day: "2026-11-01", fetched: when + 12 * 3600000, points: [] },
+          {
+            day: "2026-11-01",
+            fetched: new Date(when + 12 * 3600000),
+            points: [],
+          },
         ],
-        launches: [{ path: game, launched: when }],
+        launches: [{ path: game, launched: new Date(when) }],
         started: null,
         running: false,
         error: null,
@@ -178,8 +182,8 @@ test("比較の時間範囲と流入経路を切り替える", async ({ page }) 
       json: [
         {
           id: "games",
-          fetched: when,
-          attempted: when,
+          fetched: new Date(when),
+          attempted: new Date(when),
           rows: [
             [game, "level_start", 30, 12, "recent"],
             [game, "share", 2, 2, "recent"],
@@ -267,7 +271,7 @@ test("手動更新を拒否された後に別の同期が完了しても警告�
         days: [],
         launches: [],
         running: reads === 2,
-        started: reads === 1 ? null : 1000,
+        started: reads === 1 ? null : new Date(1000),
         error: null,
       },
     });
@@ -332,7 +336,7 @@ test("サイトごとの集計期間を保持して権限エラー時も他方�
       })
     ).status(),
   ).toBe(403);
-  const fetched = Date.parse("2026-12-30T01:00:00+09:00");
+  const fetched = new Date("2026-12-30T01:00:00+09:00");
   await page.route("**/api/sites", (r) =>
     r.fulfill({
       json: [
@@ -418,8 +422,8 @@ test("接続先を分けて日別値と通貨と更新失敗を狭い画面に�
       id: "a",
       service: "youtube",
       zone: "America/Los_Angeles",
-      fetched: 10,
-      attempted: 20,
+      fetched: new Date(10),
+      attempted: new Date(20),
       report: {
         service: "youtube",
         start,
@@ -432,8 +436,8 @@ test("接続先を分けて日別値と通貨と更新失敗を狭い画面に�
       id: "b",
       service: "adsense",
       zone: "Asia/Tokyo",
-      fetched: 10,
-      attempted: 10,
+      fetched: new Date(10),
+      attempted: new Date(10),
       report: {
         service: "adsense",
         currency: "JPY",
@@ -510,8 +514,8 @@ test("動画の比較で期間と再生位置を選び、未反映を区別す�
             id: "sample",
             name: "試作チャンネル",
             zone: "America/Los_Angeles",
-            fetched: 12,
-            attempted: 12,
+            fetched: new Date(12),
+            attempted: new Date(12),
             report: {
               service: "youtube",
               start,
@@ -582,7 +586,7 @@ test("ゲームとサイトで週間の人数と回数を表示し商品別の�
   page,
   request,
 }) => {
-  const fetched = Date.parse("2026-12-30T12:00:00+09:00");
+  const fetched = new Date("2026-12-30T12:00:00+09:00");
   await page.route("**/api/pages", (r) =>
     r.fulfill({
       json: ["games", "blog", "shop", "items"].map((id) => ({
@@ -646,12 +650,17 @@ test("ゲーム別の速報を点線で示し表の対象外と未報告の時�
         days: [
           {
             day,
-            fetched: midnight + 11 * hour + 180000,
+            fetched: new Date(midnight + 11 * hour + 180000),
             points: [
-              [midnight + 4 * hour, "/sample", "Direct", 4],
-              [midnight + 5 * hour, "/sample", "Direct", 5],
-              [midnight + 6 * hour, "/sample", "Direct", 6],
-              [midnight + 7 * hour + 39 * 60000, "/sample", "Search", 20],
+              [new Date(midnight + 4 * hour), "/sample", "Direct", 4],
+              [new Date(midnight + 5 * hour), "/sample", "Direct", 5],
+              [new Date(midnight + 6 * hour), "/sample", "Direct", 6],
+              [
+                new Date(midnight + 7 * hour + 39 * 60000),
+                "/sample",
+                "Search",
+                20,
+              ],
             ],
           },
         ],
