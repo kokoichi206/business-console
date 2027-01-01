@@ -12,3 +12,8 @@ cp tests/*.tftest.hcl "$work/tests/"
 terraform -chdir="$work" init -backend=false -input=false -lockfile=readonly
 terraform -chdir="$work" validate
 terraform -chdir="$work" test
+
+mkdir "$work/traffic-sync"
+cp traffic-sync/.terraform.lock.hcl traffic-sync/*.tf "$work/traffic-sync/"
+terraform -chdir="$work/traffic-sync" init -backend=false -input=false -lockfile=readonly
+terraform -chdir="$work/traffic-sync" validate

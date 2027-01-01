@@ -1,0 +1,37 @@
+{
+  "minute_traffic": {
+    "dimensions": "datetimeMinute",
+    "metrics": "count sum{visits edgeRequestBytes edgeResponseBytes originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs} avg{sampleInterval originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs}",
+    "html": false
+  },
+  "minute_html": {
+    "dimensions": "datetimeMinute",
+    "metrics": "count sum{visits edgeRequestBytes edgeResponseBytes originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs} avg{sampleInterval originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs}",
+    "html": true
+  },
+  "minute_requests": {
+    "dimensions": "datetimeMinute requestSource clientRequestHTTPMethodName edgeResponseStatus edgeResponseContentTypeName clientRequestPath clientDeviceType clientCountryName userAgentBrowser userAgentOS verifiedBotCategory cacheStatus coloCode clientRequestHTTPProtocol clientSSLProtocol originResponseStatus securityAction securitySource",
+    "metrics": "count sum{visits edgeRequestBytes edgeResponseBytes originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs} avg{sampleInterval originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs}",
+    "html": false
+  },
+  "minute_performance": {
+    "dimensions": "datetimeMinute",
+    "metrics": "count avg{sampleInterval} ratio{status4xx status5xx} quantiles{originResponseDurationMsP25 originResponseDurationMsP50 originResponseDurationMsP75 originResponseDurationMsP90 originResponseDurationMsP95 originResponseDurationMsP99 originResponseDurationMsP999 originResponseHeaderReceiveDurationMsP25 originResponseHeaderReceiveDurationMsP50 originResponseHeaderReceiveDurationMsP75 originResponseHeaderReceiveDurationMsP90 originResponseHeaderReceiveDurationMsP95 originResponseHeaderReceiveDurationMsP99 originResponseHeaderReceiveDurationMsP999 originTcpHandshakeDurationMsP25 originTcpHandshakeDurationMsP50 originTcpHandshakeDurationMsP75 originTcpHandshakeDurationMsP90 originTcpHandshakeDurationMsP95 originTcpHandshakeDurationMsP99 originTcpHandshakeDurationMsP999 originTlsHandshakeDurationMsP25 originTlsHandshakeDurationMsP50 originTlsHandshakeDurationMsP75 originTlsHandshakeDurationMsP90 originTlsHandshakeDurationMsP95 originTlsHandshakeDurationMsP99 originTlsHandshakeDurationMsP999}",
+    "html": false
+  },
+  "minute_network": {
+    "dimensions": "datetimeMinute clientRequestProtocol clientTLSKeyExchangeGroup originTlsKeyExchangeGroup edgeResponseContentTypeMatched edgeResponseContentTypeMatchedByWildcard apiGatewayMatchedEndpoint apiGatewayMatchedHost httpApplicationVersion payPerCrawlStatus zoneVersion schemaValidationLearnedOutcome schemaValidationUploadedOutcome webAssetsLabelsManaged webAssetsOperationId",
+    "metrics": "count sum{visits edgeRequestBytes edgeResponseBytes originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs} avg{sampleInterval originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs}",
+    "html": false
+  },
+  "minute_origin": {
+    "dimensions": "datetimeMinute originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs originResponseStatus",
+    "metrics": "count sum{visits edgeRequestBytes edgeResponseBytes originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs} avg{sampleInterval originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs}",
+    "html": false
+  },
+  "minute_html_pages": {
+    "dimensions": "datetimeMinute clientRequestPath clientCountryName clientDeviceType userAgentBrowser userAgentOS verifiedBotCategory",
+    "metrics": "count sum{visits edgeRequestBytes edgeResponseBytes originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs} avg{sampleInterval originResponseDurationMs originResponseHeaderReceiveDurationMs originTcpHandshakeDurationMs originTlsHandshakeDurationMs}",
+    "html": true
+  }
+}
