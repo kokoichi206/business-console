@@ -6,7 +6,11 @@ import {
 import { z } from "zod";
 import type { Bindings } from "./app.ts";
 import { access, connection, post, metadata, cell } from "./analytics.ts";
-import { dateKey, hour } from "@business-console/contracts/analytics";
+import {
+  dateKey,
+  shifted,
+  type JstDay,
+} from "@business-console/contracts/time";
 const numberCell = z.object({
   value: z
     .string()
@@ -169,7 +173,7 @@ async function live(c: Config) {
     ),
   );
 }
-async function bite(c: Config, startDate: string, endDate: string) {
+async function bite(c: Config, startDate: JstDay, endDate: JstDay) {
   const token = await access(c);
   async function counts(name: string) {
     const payload = {
@@ -245,7 +249,7 @@ type Monitor = NonNullable<Config["monitor"]>;
 export function boothSummary(
   data: unknown,
   shop: Monitor["booth"],
-  endDate: string,
+  endDate: JstDay,
 ) {
   const { metadata: m, rows, rowCount } = boothReport.parse(data);
   if (
@@ -285,7 +289,7 @@ export function boothSummary(
   );
   return { startDate: shop.start, endDate, views };
 }
-async function booth(c: Config, shop: Monitor["booth"], endDate: string) {
+async function booth(c: Config, shop: Monitor["booth"], endDate: JstDay) {
   const result = await post(
     "https://analyticsdata.googleapis.com/v1beta/properties/" +
       shop.property +
@@ -335,7 +339,7 @@ function scope(c: Config, settings: Monitor, kind: Kind) {
 export async function sample(env: Bindings, kind: Kind) {
   const c = connection(env);
   if (!c.monitor) return;
-  const now = Date.now(),
+  const now = new Date(),
     key = scope(c, c.monitor, kind);
   let payload: string | null = null;
   try {
@@ -354,7 +358,7 @@ export async function sample(env: Bindings, kind: Kind) {
     await storeSample(
       env.DB,
       { scope: key, kind, observed: now, payload },
-      now - 48 * hour,
+      shifted(now, -48, "hour"),
     );
   }
 }
@@ -367,14 +371,12 @@ export async function recent(env: Bindings, kind: Kind) {
     env.DB,
     scope(c, c.monitor, kind),
     kind,
-    Date.now() - minutes * 60000,
+    shifted(new Date(), -minutes, "minute"),
   );
   if (!row) return null;
   const value: unknown = row.payload === null ? null : JSON.parse(row.payload);
   return {
-    observedAt: new Date(row.observed + 9 * hour)
-      .toISOString()
-      .replace("Z", "+09:00"),
+    observedAt: row.observed.toISOString(),
     value,
   };
 }

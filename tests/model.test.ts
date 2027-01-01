@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readCsv, ranges } from "../apps/web/features/import/csv.ts";
+import {
+  gameMinute,
+  readCsv,
+  ranges,
+} from "../apps/web/features/import/csv.ts";
 import { batch } from "@business-console/contracts/publications";
 void test("公開済みの許可項目だけを抽出する", () => {
   const data = readCsv(
@@ -20,9 +24,9 @@ void test("同日の観測値だけを使い単独点と増加ゼロを区別す
     [
       "a",
       new Map([
-        ["2026-12-01 23:59", 99],
-        ["2026-12-02 00:05", 1],
-        ["2026-12-02 02:20", 1],
+        [gameMinute.parse("2026-12-01 23:59"), 99],
+        [gameMinute.parse("2026-12-02 00:05"), 1],
+        [gameMinute.parse("2026-12-02 02:20"), 1],
       ]),
     ],
   ]);

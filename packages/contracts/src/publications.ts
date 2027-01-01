@@ -1,12 +1,12 @@
 import { z } from "zod";
+import { calendarDay, jst, utcTimestamp } from "./time.ts";
+
 const label = z.string().trim().min(1).max(120);
-const instant = z.iso.datetime({ offset: true });
-const date = z.iso.date();
 export const publication = z.strictObject({
   channel: z.enum(["X", "note", "YouTube", "Pinterest", "Web", "itch.io"]),
   target: label,
   id: label,
-  published: z.union([date, instant]),
+  published: z.union([calendarDay, utcTimestamp]),
   url: z
     .url({ protocol: /^https$/ })
     .max(1024)
@@ -26,7 +26,7 @@ export const publication = z.strictObject({
     .array(
       z.strictObject({
         name: label,
-        at: instant,
+        at: utcTimestamp,
         value: z.number().nonnegative(),
         unit: label,
       }),
@@ -35,6 +35,21 @@ export const publication = z.strictObject({
 });
 export type Publication = z.infer<typeof publication>;
 export const batch = z.array(publication).min(1).max(100);
-export const records = z.array(publication);
+export function publishedJst(
+  value: Publication["published"],
+  format = "YYYY-MM-DD HH:mm",
+) {
+  return value.length === 10 ? value : jst(new Date(value)).format(format);
+}
+
+export const records = z.array(publication).transform((posts) =>
+  posts
+    .map((post) => ({
+      post,
+      published: publishedJst(post.published, "YYYY-MM-DD HH:mm:ss.SSS"),
+    }))
+    .sort((a, b) => b.published.localeCompare(a.published))
+    .map(({ post }) => post),
+);
 export const key = (post: { channel: string; id: string }) =>
   JSON.stringify([post.channel, post.id]);

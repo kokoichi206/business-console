@@ -1,6 +1,7 @@
 import { useState } from "react";
 import preview from "../../.storybook/preview.tsx";
 import { expect, fn } from "storybook/test";
+import { gameMinute } from "./csv.ts";
 import { ImportedGames } from "./ImportedGames.tsx";
 
 const meta = preview.meta({
@@ -11,11 +12,11 @@ const meta = preview.meta({
       [
         "サンプル A",
         new Map([
-          ["2026-01-02 10:00", 4],
-          ["2026-01-02 12:00", 10],
+          [gameMinute.parse("2026-01-02 10:00"), 4],
+          [gameMinute.parse("2026-01-02 12:00"), 10],
         ]),
       ],
-      ["サンプル B", new Map([["2026-01-02 12:00", 1]])],
+      ["サンプル B", new Map([[gameMinute.parse("2026-01-02 12:00"), 1]])],
     ]),
     filter: fn(),
     query: new URLSearchParams(),

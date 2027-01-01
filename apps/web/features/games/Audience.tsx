@@ -1,11 +1,15 @@
 import { useEffect, useState } from "react";
 import {
   audienceHistory,
-  dateKey,
-  day,
-  jst,
   type AudienceHistory,
 } from "@business-console/contracts/analytics";
+import {
+  dateKey,
+  jst,
+  jstMidnight,
+  shifted,
+  type JstDay,
+} from "@business-console/contracts/time";
 import { RefreshButton } from "../../components/RefreshButton.tsx";
 import { formatCount } from "../../formatCount.ts";
 import { TrendPlot } from "../sites/TrendPlot.tsx";
@@ -94,18 +98,17 @@ export function repeatPercent(
 
 export function AudienceCharts({ history }: { history: AudienceHistory }) {
   const [selected, setSelected] = useState<string>();
-  const [focusDate, setFocusDate] = useState<string>();
+  const [focusDate, setFocusDate] = useState<JstDay>();
   const first = history.at(0),
     latest = history.at(-1);
   if (!first || !latest) return null;
-  const end = Date.parse(latest.day);
+  const end = jstMidnight(latest.day);
   const length = Math.min(
     28,
-    Math.max(7, 1 + (end - Date.parse(first.day)) / day),
+    Math.max(7, 1 + jst(end).diff(jst(jstMidnight(first.day)), "day")),
   );
-  const dates = Array.from({ length }, (_, i) =>
-    dateKey(end - (length - 1 - i) * day),
-  );
+  const dayAt = (i: number) => shifted(end, i + 1 - length, "day");
+  const dates = Array.from({ length }, (_, i) => dateKey(dayAt(i)));
   const byDay = new Map(history.map((r) => [r.day, r.payload]));
   const series = dates.map((d) => byDay.get(d));
   const cursor =
@@ -125,13 +128,13 @@ export function AudienceCharts({ history }: { history: AudienceHistory }) {
     ),
   ];
   const path = selected && paths.includes(selected) ? selected : paths[0];
-  const gameAt = (date: string) =>
+  const gameAt = (date: JstDay) =>
     byDay.get(date)?.games.find((g) => g.path === path);
   const games = dates.map(gameAt);
   const repeat = (lag: 1 | 7) =>
     dates.map((d, i) =>
       repeatPercent(
-        gameAt(dateKey(Date.parse(d) - lag * day))?.total,
+        gameAt(dateKey(shifted(jstMidnight(d), -lag, "day")))?.total,
         games[i]?.total,
         lag === 1 ? games[i]?.unionYesterday : games[i]?.unionWeekAgo,
       ),
@@ -161,7 +164,7 @@ export function AudienceCharts({ history }: { history: AudienceHistory }) {
           ceiling={ceiling}
           cursor={cursor}
           setCursor={(i) => setFocusDate(dates[i])}
-          tick={(i) => dates[i]?.slice(5).replace("-", "/") ?? ""}
+          tick={(i) => jst(dayAt(i)).format("MM/DD")}
           description={
             title +
             "の推移。" +
@@ -174,7 +177,7 @@ export function AudienceCharts({ history }: { history: AudienceHistory }) {
   return (
     <div className="game-trends">
       <small>
-        {jst(latest.fetched).replace("T", " ")} 取得（日本時間） ·
+        {jst(latest.fetched).format("YYYY-MM-DD HH:mm")} 取得（日本時間） ·
         直近の数値は変わることがあります。
       </small>
       <div className="trend-cursor">

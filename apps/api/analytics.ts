@@ -1,4 +1,11 @@
 import {
+  dateKey,
+  jstDay,
+  type JstDay,
+  jstMidnight,
+  shifted,
+} from "@business-console/contracts/time";
+import {
   acquireSync,
   finishSync,
   fetchedDays,
@@ -9,11 +16,10 @@ import { importPKCS8, SignJWT } from "jose";
 import { z } from "zod";
 import type { Bindings } from "./app.ts";
 import {
-  dateKey,
-  day,
+  hour,
   gamePath,
-  point,
-  type Point,
+  storedPoint,
+  type StoredPoint,
   type Snapshot,
 } from "@business-console/contracts/analytics";
 const property = z.object({
@@ -23,9 +29,9 @@ const property = z.object({
 const config = property.extend({
   monitor: z
     .object({
-      start: z.iso.date(),
+      start: jstDay,
       booth: property.extend({
-        start: z.iso.date(),
+        start: jstDay,
         free: z.string().regex(/^\d+$/),
         paid: z.string().regex(/^\d+$/),
       }),
@@ -99,7 +105,7 @@ const report = z.object({
     )
     .default([]),
 });
-export function decode(value: unknown, date: string) {
+export function decode(value: unknown, date: JstDay) {
   const { metadata: m, rowCount, rows } = report.parse(value);
   if (
     m.dataLossFromOtherRow ||
@@ -108,7 +114,7 @@ export function decode(value: unknown, date: string) {
     rowCount !== rows.length
   )
     throw new Error("incomplete");
-  const points: Point[] = [];
+  const points: StoredPoint[] = [];
   for (const {
     dimensionValues: [stamp, path, source],
     metricValues: [count],
@@ -123,7 +129,7 @@ export function decode(value: unknown, date: string) {
       throw new Error("incomplete");
     const normalized = gamePath.parse(path.value.replace(/\/$/, ""));
     points.push(
-      point.parse([
+      storedPoint.parse([
         Date.parse(
           date + "T" + t.slice(8, 10) + ":" + t.slice(10) + ":00+09:00",
         ),
@@ -135,7 +141,7 @@ export function decode(value: unknown, date: string) {
   }
   return points;
 }
-export async function getDay(c: Config, date: string, token: string) {
+export async function getDay(c: Config, date: JstDay, token: string) {
   const exact = (fieldName: string, value: string) => ({
     filter: {
       fieldName,
@@ -172,7 +178,7 @@ export async function getDay(c: Config, date: string, token: string) {
     ),
     limit: "5000",
   };
-  const points: Point[] = [];
+  const points: StoredPoint[] = [];
   let count: number | undefined;
   let bytes = 0;
   do {
@@ -199,12 +205,15 @@ export async function getDay(c: Config, date: string, token: string) {
 export async function sync(env: Bindings) {
   const db = env.DB,
     c = connection(env),
-    now = Date.now();
-  if (!(await acquireSync(db, c.scope, now, now - 10 * 60000))) return;
+    now = new Date();
+  if (!(await acquireSync(db, c.scope, now, shifted(now, -10, "minute"))))
+    return;
   let error: string | null = null;
   try {
     const token = await access(c);
-    const days = Array.from({ length: 28 }, (_, i) => dateKey(now - i * day));
+    const days = Array.from({ length: 28 }, (_, i) =>
+      dateKey(shifted(now, -i, "day")),
+    );
     const old = await fetchedDays(db, c.scope);
     const failed: string[] = [];
     const pending = days.filter(
@@ -212,13 +221,14 @@ export async function sync(env: Bindings) {
         i < 4 ||
         !old.some(
           (r) =>
-            r.day === date &&
-            r.fetched >= Date.parse(date + "T00:00:00+09:00") + 4 * day,
+            r.day === date && r.fetched >= shifted(jstMidnight(date), 4, "day"),
         ),
     );
     const recent = pending.slice(0, 4);
     const older = pending.slice(4);
-    const offset = older.length ? Math.floor(now / 3600000) % older.length : 0;
+    const offset = older.length
+      ? Math.floor(now.getTime() / hour) % older.length
+      : 0;
     for (const date of [
       ...recent,
       ...older.slice(offset),
@@ -245,23 +255,29 @@ export async function sync(env: Bindings) {
         ? e.message
         : "incomplete";
   }
-  await finishSync(db, c.scope, now, Date.now(), error);
+  await finishSync(db, c.scope, now, new Date(), error);
   if (error) throw Error(error);
 }
 export async function load(env: Bindings): Promise<Snapshot> {
   const { scope } = connection(env);
+  const now = new Date();
   const { history, launches, last } = await gameHistory(
     env.DB,
     scope,
-    dateKey(Date.now() - 27 * day),
+    dateKey(shifted(now, -27, "day")),
   );
   const running =
-    last?.finished === null && last.started > Date.now() - 10 * 60000;
+    last?.finished === null && last.started > shifted(now, -10, "minute");
   return {
     days: history.map(({ day, fetched, payload }) => ({
       day,
       fetched,
-      points: payload,
+      points: payload.map(([at, path, source, count]) => [
+        new Date(at),
+        path,
+        source,
+        count,
+      ]),
     })),
     launches,
     started: last?.started ?? null,

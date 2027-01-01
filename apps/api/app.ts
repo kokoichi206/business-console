@@ -22,7 +22,8 @@ import type { D1Database, R2Bucket } from "@cloudflare/workers-types";
 import { loadSites, syncSites } from "./siteEvents.ts";
 import { connection, load, sync } from "./analytics.ts";
 import { syncAudience } from "./audience.ts";
-import { launch } from "@business-console/contracts/analytics";
+import { shifted } from "@business-console/contracts/time";
+import { launch, minute } from "@business-console/contracts/analytics";
 import { createMiddleware } from "hono/factory";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -95,7 +96,7 @@ export function createApp(
   app.post("/api/pages/games", async (c) => {
     const body: unknown = await c.req.json();
     const parsed = gameIntervalRequest.safeParse(body);
-    const now = Date.now();
+    const now = new Date();
     if (
       !parsed.success ||
       (parsed.data.end !== undefined && parsed.data.end > now)
@@ -112,8 +113,12 @@ export function createApp(
     const lastMinute =
       observedMinutes === undefined
         ? end
-        : end - intervalLength(interval) + (observedMinutes - 1) * 60000;
-    if (lastMinute > Date.now()) return c.body(null, 400);
+        : shifted(
+            end,
+            (observedMinutes - 1) * minute - intervalLength(interval),
+            "millisecond",
+          );
+    if (lastMinute > new Date()) return c.body(null, 400);
     if (!c.env.ANALYTICS) return c.body(null, 503);
     return c.json(await gameTrend(c.env, parsed.data));
   });
@@ -151,7 +156,7 @@ export function createApp(
     const result = launch.safeParse(body);
     if (
       !result.success ||
-      (result.data.launched !== null && result.data.launched > Date.now())
+      (result.data.launched !== null && result.data.launched > new Date())
     )
       return c.body(null, 400);
     if (!c.env.ANALYTICS) return c.body(null, 503);

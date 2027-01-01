@@ -1,3 +1,10 @@
+import {
+  calendarDay,
+  addCalendarDays,
+  instant,
+  utcTimestamp,
+  type CalendarDay,
+} from "./time.ts";
 import { z } from "zod";
 
 export const service = z.enum(["youtube", "adsense"]);
@@ -10,7 +17,7 @@ export const account = accountKey.extend({
 });
 export type Account = z.infer<typeof account>;
 const count = z.int().nonnegative();
-const range = { start: z.iso.date(), end: z.iso.date() };
+const range = { start: calendarDay, end: calendarDay };
 export const videoId = z.string().regex(/^[\w-]{11}$/);
 export const videoStats = z.object({
   id: videoId,
@@ -29,8 +36,8 @@ export type VideoStats = z.infer<typeof videoStats>;
 export const upload = z.object({
   id: videoId,
   title: z.string(),
-  published: z.iso.datetime(),
-  pacificDay: z.iso.date(),
+  published: utcTimestamp,
+  pacificDay: calendarDay,
   duration: count,
 });
 export type Upload = z.infer<typeof upload>;
@@ -42,23 +49,20 @@ export const retention = z.array(
 const comparison = z.object({
   uploads: upload.array(),
   stats: videoStats.array(),
-  through: z.iso.date().nullable(),
+  through: calendarDay.nullable(),
 });
 export type Comparison = z.infer<typeof comparison>;
 export function videoPeriod(
   video: Upload,
   window: VideoWindow,
-  start: string,
-  through: string | null,
+  start: CalendarDay,
+  through: CalendarDay | null,
 ) {
   if (!through) return null;
   if (window === "recent")
     return video.pacificDay <= through ? { start, end: through } : null;
   if (video.pacificDay < start) return null;
-  const after = (n: number) =>
-    new Date(Date.parse(video.pacificDay) + n * 86400000)
-      .toISOString()
-      .slice(0, 10);
+  const after = (n: number) => addCalendarDays(video.pacificDay, n);
   const end = after(Number(window));
   return end <= through ? { start: after(1), end } : null;
 }
@@ -69,7 +73,7 @@ export const report = z.discriminatedUnion("service", [
     comparison: comparison.optional(),
     rows: z.array(
       z.object({
-        day: z.iso.date(),
+        day: calendarDay,
         views: count,
         minutes: count,
         gained: count,
@@ -83,7 +87,7 @@ export const report = z.discriminatedUnion("service", [
     currency: z.string(),
     rows: z.array(
       z.object({
-        day: z.iso.date(),
+        day: calendarDay,
         domain: z.string(),
         earnings: z.number(),
         views: count,
@@ -97,8 +101,8 @@ export const connections = z.object({
   configured: z.boolean(),
   accounts: z.array(
     account.extend({
-      attempted: z.int().nullable(),
-      fetched: z.int().nullable(),
+      attempted: instant.nullable(),
+      fetched: instant.nullable(),
       report: report.nullable(),
     }),
   ),

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { saveSite, siteByScope } from "@business-console/db";
-import { dateKey, day } from "@business-console/contracts/analytics";
+import { dateKey, shifted } from "@business-console/contracts/time";
 import {
-  pageReports,
+  type PageReport,
   pageRow,
   type PageId,
 } from "@business-console/contracts/site-events";
@@ -81,7 +81,7 @@ function pageTargets(env: Bindings) {
   ];
 }
 export async function syncPages(env: Bindings) {
-  const now = Date.now();
+  const now = new Date();
   const token = access(connection(env));
   const runs = await Promise.allSettled(
     pageTargets(env).map(async ({ id, scope, property, host }) => {
@@ -119,8 +119,8 @@ export async function syncPages(env: Bindings) {
                 ...payload,
                 dateRanges: [
                   {
-                    startDate: dateKey(now - (end + 6) * day),
-                    endDate: dateKey(now - end * day),
+                    startDate: dateKey(shifted(now, -(end + 6), "day")),
+                    endDate: dateKey(shifted(now, -end, "day")),
                   },
                 ],
               }),
@@ -138,18 +138,16 @@ export async function syncPages(env: Bindings) {
   if (runs.some((r) => r.status === "rejected"))
     throw Error("Page sync failed");
 }
-export async function loadPages(env: Bindings) {
-  return pageReports.parse(
-    await Promise.all(
-      pageTargets(env).map(async ({ id, scope }) => {
-        const row = await siteByScope(env.DB, scope);
-        return {
-          id,
-          attempted: row?.attempted ?? null,
-          fetched: row?.fetched ?? null,
-          rows: row?.payload ?? null,
-        };
-      }),
-    ),
+export function loadPages(env: Bindings): Promise<PageReport[]> {
+  return Promise.all(
+    pageTargets(env).map(async ({ id, scope }) => {
+      const row = await siteByScope(env.DB, scope);
+      return {
+        id,
+        attempted: row?.attempted ?? null,
+        fetched: row?.fetched ?? null,
+        rows: row?.payload ? pageRow.array().parse(row.payload) : null,
+      };
+    }),
   );
 }

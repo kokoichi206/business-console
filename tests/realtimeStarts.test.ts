@@ -11,32 +11,50 @@ const row = (minute: string, n: string) => ({
 });
 const rows = [row("00", "2"), row("29", "6")];
 void test("開始速報を古い分から並べ、欠落した集計を拒否する", () => {
-  const result = readRealtimeStarts({ rows, rowCount: 2, totals }, 100);
+  const result = readRealtimeStarts(
+    { rows, rowCount: 2, totals },
+    new Date(100),
+  );
   assert.equal(result.counts.length, 30);
   assert.equal(result.counts[0], 6);
   assert.equal(result.counts[1], 0);
   assert.equal(result.counts.at(-1), 2);
-  assert.throws(() => readRealtimeStarts({ rows, rowCount: 3, totals }, 100));
   assert.throws(() =>
-    readRealtimeStarts({ rows: [rows[0]], rowCount: 1, totals }, 100),
+    readRealtimeStarts({ rows, rowCount: 3, totals }, new Date(100)),
   );
   assert.throws(() =>
-    readRealtimeStarts({ rows: [row("30", "8")], rowCount: 1, totals }, 100),
+    readRealtimeStarts({ rows: [rows[0]], rowCount: 1, totals }, new Date(100)),
+  );
+  assert.throws(() =>
+    readRealtimeStarts(
+      { rows: [row("30", "8")], rowCount: 1, totals },
+      new Date(100),
+    ),
   );
   assert.deepEqual(
-    readRealtimeStarts({ totals: [{ metricValues: [{ value: "0" }] }] }, 100)
-      .counts,
+    readRealtimeStarts(
+      { totals: [{ metricValues: [{ value: "0" }] }] },
+      new Date(100),
+    ).counts,
     Array(30).fill(0),
   );
 });
 void test("直近 30 分に該当イベントがないときだけ GA4 の空の合計行を受け入れる", () => {
   const empty = { totals: [{}] };
-  assert.deepEqual(readRealtimeStarts(empty, 100).counts, Array(30).fill(0));
-  assert.throws(() => readRealtimeStarts({ ...empty, rowCount: 1 }, 100));
-  assert.throws(() =>
-    readRealtimeStarts({ ...empty, rowCount: 1, rows: [row("00", "0")] }, 100),
+  assert.deepEqual(
+    readRealtimeStarts(empty, new Date(100)).counts,
+    Array(30).fill(0),
   );
-  assert.throws(() => readRealtimeStarts({}, 100));
+  assert.throws(() =>
+    readRealtimeStarts({ ...empty, rowCount: 1 }, new Date(100)),
+  );
+  assert.throws(() =>
+    readRealtimeStarts(
+      { ...empty, rowCount: 1, rows: [row("00", "0")] },
+      new Date(100),
+    ),
+  );
+  assert.throws(() => readRealtimeStarts({}, new Date(100)));
 });
 void test("本人の同一オリジンから直近 30 分の開始回数だけを取得する", async (t) => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });

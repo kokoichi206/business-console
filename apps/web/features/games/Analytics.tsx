@@ -40,7 +40,7 @@ export function Analytics({
               setFailed(
                 retryRead &&
                   !result?.running &&
-                  result?.started === data?.started,
+                  result?.started?.getTime() === data?.started?.getTime(),
               );
               setRetryRead(false);
             })

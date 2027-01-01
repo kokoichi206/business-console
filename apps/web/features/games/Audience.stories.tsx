@@ -1,3 +1,4 @@
+import { jstDay } from "@business-console/contracts/time";
 import preview from "../../.storybook/preview.tsx";
 import { expect } from "storybook/test";
 import { AudienceCharts } from "./Audience.tsx";
@@ -7,8 +8,8 @@ const meta = preview.meta({
   component: AudienceCharts,
   args: {
     history: Array.from({ length: 8 }, (_, i) => ({
-      day: "2026-12-0" + (i + 1),
-      fetched: Date.parse("2026-12-09T12:00:00+09:00"),
+      day: jstDay.parse("2026-12-0" + (i + 1)),
+      fetched: new Date("2026-12-09T12:00:00+09:00"),
       payload: {
         site: { active: 100 + i * 10, total: 140 + i * 10 },
         returning: { active: 20, total: 25 },

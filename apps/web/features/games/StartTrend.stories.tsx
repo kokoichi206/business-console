@@ -6,7 +6,7 @@ const meta = preview.meta({
   args: {
     bins: [6, 2, 9, 14, 5, 7],
     daily: false,
-    start: Date.parse("2026-01-01T12:00:00+09:00"),
+    start: new Date("2026-01-01T12:00:00+09:00"),
   },
 });
 export const Hours = meta.story({ name: "時間別" });
@@ -23,7 +23,7 @@ export const Provisional = meta.story({
   name: "暫定値と未報告の時間帯",
   args: {
     bins: [2, 8, 10, 14, 11, 6, null, null, null],
-    provisionalFrom: Date.parse("2026-01-01T15:00:00+09:00"),
-    comparisonEnd: Date.parse("2026-01-01T17:00:00+09:00"),
+    provisionalFrom: new Date("2026-01-01T15:00:00+09:00"),
+    comparisonEnd: new Date("2026-01-01T17:00:00+09:00"),
   },
 });

@@ -1,23 +1,24 @@
+import { jstDay, shifted } from "@business-console/contracts/time";
 import { useState, type ComponentProps } from "react";
 import { expect, fn } from "storybook/test";
-import { hour, type Snapshot } from "@business-console/contracts/analytics";
+import type { Snapshot } from "@business-console/contracts/analytics";
 import preview from "../../.storybook/preview.tsx";
 import { GameReport } from "./GameReport.tsx";
 
-const start = Date.parse("2026-01-02T12:00:00+09:00");
+const start = new Date("2026-01-02T12:00:00+09:00");
 const data: Snapshot = {
   days: [
     {
-      day: "2026-01-02",
-      fetched: start + 12 * hour,
+      day: jstDay.parse("2026-01-02"),
+      fetched: shifted(start, 12, "hour"),
       points: [
         [start, "/alpha", "Direct", 11],
-        [start + 3 * hour, "/alpha", "Search", 13],
-        [start + 4 * hour, "/alpha", "Direct", 7],
-        [start + 5 * hour, "/beta", "Direct", 6],
+        [shifted(start, 3, "hour"), "/alpha", "Search", 13],
+        [shifted(start, 4, "hour"), "/alpha", "Direct", 7],
+        [shifted(start, 5, "hour"), "/beta", "Direct", 6],
       ],
     },
-    { day: "2026-01-01", fetched: start, points: [] },
+    { day: jstDay.parse("2026-01-01"), fetched: start, points: [] },
   ],
   launches: [],
   running: false,

@@ -1,5 +1,5 @@
 import { SortHeader } from "../../components/SortHeader.tsx";
-import { day, dateKey, jst } from "@business-console/contracts/analytics";
+import { jst } from "@business-console/contracts/time";
 import type { SiteReport } from "@business-console/contracts/site-events";
 const names = new Map([
   ["page_view", "ページ表示"],
@@ -29,7 +29,9 @@ export function SiteTable({
   const { id, snapshot, failed } = report;
   const counts = new Map<string, number>();
   if (snapshot) {
-    const start = dateKey(snapshot.fetched - (days - 1) * day);
+    const start = jst(snapshot.fetched)
+      .subtract(days - 1, "day")
+      .format("YYYY-MM-DD");
     for (const [date, event, n] of snapshot.rows) {
       if (date >= start) counts.set(event, (counts.get(event) ?? 0) + n);
     }
@@ -46,8 +48,10 @@ export function SiteTable({
       {snapshot && (
         <>
           <small>
-            {dateKey(snapshot.fetched - (days - 1) * day).slice(5)}〜
-            {jst(snapshot.fetched).slice(5).replace("T", " ")}（日本時間）
+            {jst(snapshot.fetched)
+              .subtract(days - 1, "day")
+              .format("MM-DD")}
+            〜{jst(snapshot.fetched).format("MM-DD HH:mm")}（日本時間）
           </small>
           {counts.size ? (
             <table aria-label={id === "blog" ? "はてなブログ" : "ひとり素材店"}>

@@ -1,9 +1,13 @@
+import { jst, type UtcTimestamp } from "@business-console/contracts/time";
 import { formatCount } from "../../formatCount.ts";
 import { useState } from "react";
 import {
   key,
+  publishedJst,
   type Publication,
 } from "@business-console/contracts/publications";
+const observed = (at: UtcTimestamp) =>
+  jst(at).format("YYYY-MM-DD HH:mm:ss.SSS Z");
 export function Posts({
   posts,
   title,
@@ -35,7 +39,7 @@ export function Posts({
                 {p.target}
               </strong>
               <small>
-                {p.published.slice(0, 16).replace("T", " ")}　{p.id}
+                {publishedJst(p.published)}　{p.id}
               </small>
             </span>
             <span className="metrics">
@@ -46,7 +50,11 @@ export function Posts({
                 const change = prev ? m.value - prev.value : null;
                 return (
                   <span
-                    title={prev ? prev.at + " から " + m.at : m.at}
+                    title={
+                      prev
+                        ? observed(prev.at) + " から " + observed(m.at)
+                        : observed(m.at)
+                    }
                     key={m.name + m.unit}
                   >
                     {m.name}{" "}

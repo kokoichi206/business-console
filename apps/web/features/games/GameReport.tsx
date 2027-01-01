@@ -1,11 +1,12 @@
 import { RefreshButton } from "../../components/RefreshButton.tsx";
-import { jst, type Snapshot } from "@business-console/contracts/analytics";
-import { compare } from "./compare.ts";
+import { jst } from "@business-console/contracts/time";
+import type { Snapshot } from "@business-console/contracts/analytics";
+import { compare, lastFetch } from "./compare.ts";
 import { GameComparison } from "./GameComparison.tsx";
 
 export type GameUpdate =
   | ["sync", Record<string, never>]
-  | ["launch", { path: string; launched: number | null }];
+  | ["launch", { path: string; launched: Date | null }];
 
 export function GameReport({
   data,
@@ -27,7 +28,7 @@ export function GameReport({
   const list = compare(data, hours, initial);
   const selected = list.find((g) => g.path === query.get("path")) ?? list[0];
   const latest = data.days[0];
-  const lastFetched = Math.max(...data.days.map((d) => d.fetched));
+  const lastFetched = lastFetch(data.days);
   return (
     <section className="analytics">
       <div className="line">
@@ -50,10 +51,8 @@ export function GameReport({
           {latest ? "取得済みの実績を表示しています。" : ""}
         </p>
       ) : null}
-      {latest && (
-        <p>
-          {jst(lastFetched).slice(5).replace("T", " ")} 取得　再挑戦を含む暫定値
-        </p>
+      {lastFetched && (
+        <p>{jst(lastFetched).format("MM-DD HH:mm")} 取得　再挑戦を含む暫定値</p>
       )}
       {latest && !selected && <p>取得期間に開始イベントがありません。</p>}
       {selected && (
@@ -66,7 +65,7 @@ export function GameReport({
                 path: selected.path,
                 launched:
                   typeof value === "string" && value
-                    ? Date.parse(value + ":00+09:00")
+                    ? new Date(value + ":00+09:00")
                     : null,
               });
             }}
@@ -76,8 +75,12 @@ export function GameReport({
               <input
                 type="datetime-local"
                 name="launched"
-                max={jst(Date.now())}
-                defaultValue={selected.launched ? jst(selected.launched) : ""}
+                max={jst(new Date()).format("YYYY-MM-DDTHH:mm")}
+                defaultValue={
+                  selected.launched
+                    ? jst(selected.launched).format("YYYY-MM-DDTHH:mm")
+                    : ""
+                }
               />
             </label>
             <button disabled={busy || data.running}>公開日時を保存</button>

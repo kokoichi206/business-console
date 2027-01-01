@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { gameMinuteSamples } from "@business-console/db";
-import { day, dateKey } from "@business-console/contracts/analytics";
+import { minute } from "@business-console/contracts/analytics";
+import { dateKey, shifted } from "@business-console/contracts/time";
 import { pageMetrics } from "./pages.ts";
 import {
   fetchGameMinutes,
@@ -10,7 +11,6 @@ import {
 import { connection, post } from "./analytics.ts";
 import type { Bindings } from "./app.ts";
 
-const minute = 60000;
 const stored = z.array(z.array(titleMinute)).length(29);
 
 export function titlePaths(rows: string[][], host: string) {
@@ -32,12 +32,12 @@ export function titlePaths(rows: string[][], host: string) {
 }
 
 export function minuteIndex(
-  samples: { observed: number; bins: TitleMinute[][] }[],
+  samples: { observed: Date; bins: TitleMinute[][] }[],
 ) {
   const byTime = new Map<number, TitleMinute[]>();
   // 同じ分を後から取り直した場合、消えた行も含めてその分を置き換える。
   for (const { observed, bins } of samples) {
-    const end = Math.floor(observed / minute) * minute;
+    const end = Math.floor(observed.getTime() / minute) * minute;
     bins.forEach((rows, i) =>
       byTime.set(end - (bins.length - i) * minute, rows),
     );
@@ -48,13 +48,13 @@ export function minuteIndex(
 export function summarizePages(
   index: Map<number, TitleMinute[]>,
   paths: Map<string, string | null>,
-  start: number,
-  stop: number,
+  start: Date,
+  stop: Date,
 ) {
   const totals = new Map<string, { views: number; peak: number }>();
   let covered = 0;
   let omitted = false;
-  for (let at = start; at < stop; at += minute) {
+  for (let at = start.getTime(); at < stop.getTime(); at += minute) {
     const rows = index.get(at);
     if (!rows) continue;
     covered++;
@@ -81,9 +81,9 @@ export function summarizePages(
 export async function livePages(
   env: Bindings,
   token: string,
-  now: number,
-  start: number,
-  end: number,
+  now: Date,
+  start: Date,
+  end: Date,
 ) {
   const cfg = connection(env);
   const [mapping, storedRows, fresh] = await Promise.all([
@@ -93,7 +93,10 @@ export async function livePages(
         ":runReport",
       JSON.stringify({
         dateRanges: [
-          { startDate: dateKey(now - 7 * day), endDate: dateKey(now) },
+          {
+            startDate: dateKey(shifted(now, -7, "day")),
+            endDate: dateKey(now),
+          },
         ],
         dimensions: ["hostName", "pagePath", "pageTitle"].map((name) => ({
           name,
@@ -103,8 +106,10 @@ export async function livePages(
       }),
       token,
     ),
-    gameMinuteSamples(env.DB, cfg.scope, start, end + 29 * minute),
-    end > now - 29 * minute ? fetchGameMinutes(cfg, token) : undefined,
+    gameMinuteSamples(env.DB, cfg.scope, start, shifted(end, 29, "minute")),
+    end > shifted(now, -29, "minute")
+      ? fetchGameMinutes(cfg, token)
+      : undefined,
   ]);
   const paths = titlePaths(
     pageMetrics(mapping).map((r) => r.dims),
@@ -117,5 +122,5 @@ export async function livePages(
   });
   if (fresh) samples.push(fresh);
   const index = minuteIndex(samples);
-  return (from: number, to: number) => summarizePages(index, paths, from, to);
+  return (from: Date, to: Date) => summarizePages(index, paths, from, to);
 }

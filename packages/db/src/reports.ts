@@ -6,7 +6,7 @@ import { sites, samples } from "./schema.ts";
 export async function saveSite(
   binding: D1Database,
   scope: string,
-  attempted: number,
+  attempted: Date,
   payload: typeof sites.$inferSelect.payload,
 ) {
   const latest =
@@ -40,7 +40,7 @@ export type SampleKind = typeof samples.$inferSelect.kind;
 export async function storeSample(
   binding: D1Database,
   row: typeof samples.$inferSelect,
-  expireBefore: number,
+  expireBefore: Date,
 ) {
   const db = drizzle(binding);
   await db.batch([
@@ -60,7 +60,7 @@ export function recentSample(
   binding: D1Database,
   scope: string,
   kind: SampleKind,
-  since: number,
+  since: Date,
 ) {
   return drizzle(binding)
     .select({ observed: samples.observed, payload: samples.payload })
@@ -80,8 +80,8 @@ export function recentSample(
 export function gameMinuteSamples(
   binding: D1Database,
   scope: string,
-  start: number,
-  end: number,
+  start: Date,
+  end: Date,
 ) {
   return drizzle(binding)
     .select({ observed: samples.observed, payload: samples.payload })

@@ -1,10 +1,15 @@
 import { z } from "zod";
 import {
-  dateKey,
-  day,
   dailyAudience,
   type AudienceHistory,
 } from "@business-console/contracts/analytics";
+import {
+  dateKey,
+  jstDay,
+  jstMidnight,
+  shifted,
+  type JstDay,
+} from "@business-console/contracts/time";
 import { audienceDates, saveAudience } from "@business-console/db";
 import { access, connection, post } from "./analytics.ts";
 import { pageMetrics } from "./pages.ts";
@@ -14,7 +19,7 @@ const gaDate = z
   .string()
   .regex(/^\d{8}$/)
   .transform((d) => d.slice(0, 4) + "-" + d.slice(4, 6) + "-" + d.slice(6))
-  .pipe(z.iso.date());
+  .pipe(jstDay);
 const path = z.string();
 const siteDims = z.tuple([gaDate]);
 const playerDims = z.tuple([gaDate, path]);
@@ -23,8 +28,7 @@ const visitDims = z.tuple([
   z.enum(["new", "returning", "(not set)", ""]),
 ]);
 const unionDims = z.tuple([path]);
-const compact = (date: string) => date.replaceAll("-", "");
-const midnight = (date: string) => Date.parse(date + "T00:00:00+09:00");
+const compact = (date: JstDay) => date.replaceAll("-", "");
 const exact = (fieldName: string, value: string) => ({
   filter: {
     fieldName,
@@ -33,15 +37,15 @@ const exact = (fieldName: string, value: string) => ({
 });
 
 export async function syncAudience(env: Bindings) {
-  const fetched = Date.now();
+  const fetched = new Date();
   const cfg = connection(env);
   const token = await access(cfg);
   const host = exact("hostName", cfg.host);
   const starts = exact("eventName", "level_start");
   async function query(
     names: string[],
-    startDate: string,
-    endDate: string,
+    startDate: JstDay,
+    endDate: JstDay,
     filters: object[],
   ) {
     const result = await post(
@@ -66,7 +70,12 @@ export async function syncAudience(env: Bindings) {
   }
 
   // 日付が飛んだ場合も補えるよう、取得対象はホストに実績のある日から選ぶ。
-  const site = await query(["date"], "2015-08-14", dateKey(fetched), []);
+  const site = await query(
+    ["date"],
+    jstDay.parse("2015-08-14"),
+    dateKey(fetched),
+    [],
+  );
   const saved = new Map(
     (await audienceDates(env.DB, cfg.scope)).map((row) => [
       row.day,
@@ -77,7 +86,10 @@ export async function syncAudience(env: Bindings) {
     site.map(({ dims, counts }) => [siteDims.parse(dims)[0], counts]),
   );
   const dates = [...all.keys()]
-    .filter((date) => (saved.get(date) ?? 0) < midnight(date) + 4 * day)
+    .filter((date) => {
+      const last = saved.get(date);
+      return !last || last < shifted(jstMidnight(date), 4, "day");
+    })
     .sort()
     .reverse()
     .slice(0, 9);
@@ -103,8 +115,8 @@ export async function syncAudience(env: Bindings) {
     const [date, path] = playerDims.parse(dims);
     return { date, path, counts };
   });
-  async function union(date: string, daysAgo: number) {
-    const previous = dateKey(midnight(date) - daysAgo * day);
+  async function union(date: JstDay, daysAgo: number) {
+    const previous = dateKey(shifted(jstMidnight(date), -daysAgo, "day"));
     if (!all.has(previous)) return new Map<string, number>();
     // 7 日前と当日の間に遊んだ人を含めると、両日に遊んだ人数を復元できない。
     const rows = await query(["pagePath"], previous, date, [

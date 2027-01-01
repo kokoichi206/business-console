@@ -6,7 +6,7 @@ const meta = preview.meta({
   component: StartPulse,
   args: {
     report: {
-      fetched: Date.parse("2026-12-30T12:00:00+09:00"),
+      fetched: new Date("2026-12-30T12:00:00+09:00"),
       counts: [
         0, 1, 3, 2, 0, 5, 4, 7, 8, 11, 2, 5, 4, 6, 7, 8, 3, 4, 7, 1, 4, 6, 7, 3,
         2, 6, 1, 9, 11, 4,

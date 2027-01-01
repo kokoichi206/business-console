@@ -60,7 +60,7 @@ export type GoogleSource = Awaited<ReturnType<typeof googleSources>>[number];
 export function recordGoogleSync(
   db: D1Database,
   source: GoogleSource,
-  attempted: number,
+  attempted: Date,
   report: Report | null,
 ) {
   return drizzle(db)

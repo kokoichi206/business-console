@@ -1,3 +1,4 @@
+import { jstDay } from "@business-console/contracts/time";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -97,9 +98,9 @@ void test("店舗と商品を限定して言語別の表示をまとめ URL の�
       host: "demo.booth.pm",
       free: "2",
       paid: "1",
-      start: "2026-12-20",
+      start: jstDay.parse("2026-12-20"),
     },
-    "2026-12-30",
+    jstDay.parse("2026-12-30"),
   );
   assert.deepEqual(
     result.views.map((r) => [r.item, r.via]),

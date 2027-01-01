@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { day, dateKey, jst } from "@business-console/contracts/analytics";
+import { dateKey, jst, shifted } from "@business-console/contracts/time";
 import {
   pageReports,
   type PageReport,
@@ -146,7 +146,7 @@ function Breakdown({
   const { id, rows, fetched, attempted } = report;
   return (
     <>
-      {attempted !== fetched && (
+      {attempted?.getTime() !== fetched?.getTime() && (
         <p role="alert">
           更新に失敗しました。{rows && "前回の実績を表示しています。"}
         </p>
@@ -156,15 +156,17 @@ function Breakdown({
       ) : (
         <>
           <p>
-            {dateKey(fetched - 7 * day)} 〜 {dateKey(fetched - day)}　前週{" "}
-            {dateKey(fetched - 14 * day)} 〜 {dateKey(fetched - 8 * day)}
+            {dateKey(shifted(fetched, -7, "day"))} 〜{" "}
+            {dateKey(shifted(fetched, -1, "day"))}　前週{" "}
+            {dateKey(shifted(fetched, -14, "day"))} 〜{" "}
+            {dateKey(shifted(fetched, -8, "day"))}
             <br />
-            {jst(fetched).replace("T", " ")} 取得（日本時間）
+            {jst(fetched).format("YYYY-MM-DD HH:mm")} 取得（日本時間）
           </p>
           {id === "games" ? (
             <GameEventTable
               interval="week"
-              end={Date.parse(dateKey(fetched) + "T00:00:00+09:00")}
+              end={jst(fetched).startOf("day").toDate()}
               rows={rows ?? []}
               {...eventOrder({ query, filter })}
             />

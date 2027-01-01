@@ -16,7 +16,7 @@ const meta = preview.meta({
   ],
   args: {
     interval: "1440",
-    end: Date.parse("2026-12-31T00:00:00+09:00"),
+    end: new Date("2026-12-31T00:00:00+09:00"),
     event: "level_start",
     label: "開始",
     metric: 2,

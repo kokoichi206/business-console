@@ -12,6 +12,14 @@
 | D1 の保存と取得 | [クエリ](../packages/db/src)と[マイグレーション手順](../packages/db/README.md) |
 | エージェントの読み取り権限 | [MCP ツール](../apps/agent/index.ts)と [Access ポリシー](../infra/terraform/main.tf) |
 
+## 日付と時刻の境界
+
+[日時の型と変換](../packages/contracts/src/time.ts)を Web と API で共有します。時刻を含む API 入力には `Z` またはオフセットが必要です。出力は UTC の ISO 8601 形式でミリ秒まで含めます。期間の始点・終点と取得時刻はアプリ内では `Date` です。
+
+- 日付だけの値には `CalendarDay` を使い、日本時間の集計日には `JstDay` を使います。YouTube と AdSense の日付は[各サービスの集計時間帯](metrics.md)で決めます。
+- [D1 の日時列](../packages/db/src/schema.ts)のうち、投稿の日時は UTC の文字列、ゲームの公開日時や同期時刻は Drizzle の `timestamp_ms` で読み書きする整数です。GA4 の日別 JSON は既存の配列形式を保ち、API 応答を組み立てるときに先頭のミリ秒を `Date` に変換します。
+- ゲーム側が読む [R2 の人気集計](../apps/api/popularity.ts)のバージョン 1 では、`observed` と `weeklyFetched` は Unix エポックからのミリ秒です。
+
 ## ローカルで検査する
 
 [CI](../.github/workflows/ci.yml) は main 宛ての PR と配信前に以下の検査を並列で実行します。すべて成功すると必須チェック `verify` が通ります。検査だけを再実行するときは `ci` を選びます。

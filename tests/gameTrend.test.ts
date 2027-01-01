@@ -35,7 +35,7 @@ const request = (
     },
     { ANALYTICS },
   );
-const trend = { interval: "30", end, event: "share" } as const;
+const trend = { interval: "30", end: new Date(end), event: "share" } as const;
 void test("本人の同一オリジンで有効な終了時刻だけを受け付ける", async () => {
   assert.equal((await request(trend, "agent")).status, 403);
   assert.equal(
@@ -43,10 +43,14 @@ void test("本人の同一オリジンで有効な終了時刻だけを受け付
     403,
   );
   for (const stop of [end + 1, Math.ceil(Date.now() / day) * day + day]) {
-    assert.equal((await request({ ...trend, end: stop })).status, 400);
+    assert.equal(
+      (await request({ ...trend, end: new Date(stop) })).status,
+      400,
+    );
   }
   assert.equal(
-    (await request({ ...trend, interval: "week", end: end + hour })).status,
+    (await request({ ...trend, interval: "week", end: new Date(end + hour) }))
+      .status,
     400,
   );
 });
@@ -100,7 +104,10 @@ void test("日をまたぐ前半と後半の分を分けて欠測と実測のゼ
       });
     },
   );
-  const response = await request({ ...trend, end: end + hour + hour / 2 });
+  const response = await request({
+    ...trend,
+    end: new Date(end + hour + hour / 2),
+  });
   const json: unknown = await response.json();
   const bins = gameTrendHistory.parse(json);
   assert.equal(filters.length, 2);
@@ -109,7 +116,7 @@ void test("日をまたぐ前半と後半の分を分けて欠測と実測のゼ
   filters.length = 0;
   const partial = await request({
     ...trend,
-    end: end + hour + hour / 2,
+    end: new Date(end + hour + hour / 2),
     observedMinutes: 8,
   });
   assert.equal(partial.status, 200);

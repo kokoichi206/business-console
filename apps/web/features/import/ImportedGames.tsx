@@ -1,10 +1,11 @@
 import { formatCount } from "../../formatCount.ts";
 import { z } from "zod";
-import { ranges, type Games } from "./csv.ts";
+import { jst } from "@business-console/contracts/time";
+import { gameMinute, ranges, type Games } from "./csv.ts";
 const intervals = [1, 3, 6, 12, 24];
 
 const saved = z.array(
-  z.tuple([z.string(), z.array(z.tuple([z.string(), z.number()]))]),
+  z.tuple([z.string(), z.array(z.tuple([gameMinute, z.number()]))]),
 );
 export function savedGames(): Games {
   const raw = sessionStorage.getItem("games");
@@ -31,17 +32,12 @@ export function ImportedGames({
   if (!selected) return null;
   const max = Math.max(...selected.values.map((v) => v[1]), 1);
   const min = Math.min(...selected.values.map((v) => v[1]));
-  const times = selected.values.map(([t]) =>
-    Date.parse(t.replace(" ", "T") + ":00+09:00"),
-  );
+  const times = selected.values.map(([t]) => t.getTime());
   const start = Math.min(...times);
   const span = Math.max(...times) - start;
   const coords = selected.values.map(([t, n]) => ({
-    label: t.slice(11) + "　" + formatCount(n) + " 回",
-    x: span
-      ? 4 +
-        (592 * (Date.parse(t.replace(" ", "T") + ":00+09:00") - start)) / span
-      : 300,
+    label: jst(t).format("HH:mm") + "　" + formatCount(n) + " 回",
+    x: span ? 4 + (592 * (t.getTime() - start)) / span : 300,
     y: 112 - (104 * (n - min)) / (max - min || 1),
   }));
   return (
@@ -89,11 +85,14 @@ export function ImportedGames({
         </svg>
         <div className="line">
           <span>
-            {selected.first?.[0]}　{formatCount(selected.first?.[1] ?? 0)} 回
+            {selected.first &&
+              jst(selected.first[0]).format("YYYY-MM-DD HH:mm")}
+            　{formatCount(selected.first?.[1] ?? 0)} 回
           </span>
           {selected.last && selected.delta !== null && (
             <span>
-              {selected.last[0].slice(11)}　{formatCount(selected.last[1])} 回
+              {jst(selected.last[0]).format("HH:mm")}　
+              {formatCount(selected.last[1])} 回
             </span>
           )}
         </div>
@@ -113,8 +112,10 @@ export function ImportedGames({
         >
           <span>{g.name}</span>
           <span>
-            {g.first?.[0].slice(5)}
-            {g.delta !== null ? "〜" + g.last?.[0].slice(11) : ""}
+            {g.first && jst(g.first[0]).format("MM-DD HH:mm")}
+            {g.delta !== null &&
+              g.last &&
+              "〜" + jst(g.last[0]).format("HH:mm")}
           </span>
           <b>{g.delta === null ? "—" : formatCount(g.delta)}</b>
           <span>{g.last && formatCount(g.last[1])}</span>

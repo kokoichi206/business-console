@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { dateKey, day, jst } from "@business-console/contracts/analytics";
+import { dateKey, jst, shifted } from "@business-console/contracts/time";
+import { day, minute } from "@business-console/contracts/analytics";
 import {
   gameTrendHistory,
   intervalLength,
@@ -61,13 +62,16 @@ export function GameTrendPanel(props: Selection) {
   return <GameTrends {...props} history={history} />;
 }
 
-function labelAt(start: number, duration: number) {
+function labelAt(start: Date, duration: number) {
   const date = dateKey(start);
   if (duration === day) return date;
-  if (duration > day) return date + "〜" + dateKey(start + duration - day);
-  const time = jst(start + duration).slice(11);
+  if (duration > day)
+    return date + "〜" + dateKey(shifted(start, duration - day, "millisecond"));
+  const time = jst(shifted(start, duration, "millisecond")).format("HH:mm");
   return (
-    jst(start).replace("T", " ") + "〜" + (time === "00:00" ? "24:00" : time)
+    jst(start).format("YYYY-MM-DD HH:mm") +
+    "〜" +
+    (time === "00:00" ? "24:00" : time)
   );
 }
 
@@ -108,13 +112,14 @@ export function GameTrends({
   );
   const step = 10 ** Math.floor(Math.log10(peak));
   const ceiling = Math.ceil(peak / step) * step;
-  const start = (i: number) => end - (length - i) * duration;
+  const start = (i: number) =>
+    shifted(end, -(length - i) * duration, "millisecond");
   const tick = (i: number) =>
     duration >= day
-      ? dateKey(start(i)).slice(5).replace("-", "/")
-      : jst(start(i)).slice(11);
+      ? jst(start(i)).format("MM/DD")
+      : jst(start(i)).format("HH:mm");
   const width =
-    observedMinutes === undefined ? duration : observedMinutes * 60000;
+    observedMinutes === undefined ? duration : observedMinutes * minute;
   const range = labelAt(start(cursor), width);
   const span = {
     "30": "30 分ごと・12 時間",

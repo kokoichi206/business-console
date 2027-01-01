@@ -1,42 +1,47 @@
 import { z } from "zod";
-export const hour = 3600000;
+import { instant, jstDay } from "./time.ts";
+
+export const minute = 60_000;
+export const hour = 60 * minute;
 export const day = 24 * hour;
-export const jst = (time: number) =>
-  new Date(time + 9 * hour).toISOString().slice(0, 16);
-export const dateKey = (time: number) => jst(time).slice(0, 10);
 export const gamePath = z
   .string()
   .regex(/^\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/i)
   .max(180);
 export const launch = z.strictObject({
   path: gamePath,
-  launched: z
-    .int()
-    .nonnegative()
-    .max(253402268399999)
-    .multipleOf(60000)
+  launched: instant
+    .refine(
+      (time) =>
+        time.getTime() >= 0 &&
+        time.getTime() <= 253402268399999 &&
+        time.getTime() % minute === 0,
+    )
     .nullable(),
 });
-export const point = z.tuple([
-  z.int(),
-  gamePath,
-  z.string(),
-  z.int().nonnegative(),
+
+const pointFields = [gamePath, z.string(), z.int().nonnegative()] as const;
+// D1 の日別 JSON は既存のミリ秒表現を維持する。API では他の日時と同じ ISO 形式で返す。
+export const storedPoint = z.tuple([
+  z.int().brand<"EpochMilliseconds">(),
+  ...pointFields,
 ]);
+export type StoredPoint = z.infer<typeof storedPoint>;
+const point = z.tuple([instant, ...pointFields]);
 export type Point = z.infer<typeof point>;
 export const snapshot = z.object({
   days: z.array(
-    z.object({ day: z.iso.date(), fetched: z.int(), points: z.array(point) }),
+    z.object({ day: jstDay, fetched: instant, points: z.array(point) }),
   ),
   launches: z.array(launch),
   error: z.string().nullable(),
-  started: z.int().nullable(),
+  started: instant.nullable(),
   running: z.boolean(),
 });
 export type Snapshot = z.infer<typeof snapshot>;
 
 export const realtimeStarts = z.object({
-  fetched: z.int(),
+  fetched: instant,
   counts: z.array(z.int().nonnegative()).length(30),
 });
 export type RealtimeStarts = z.infer<typeof realtimeStarts>;
@@ -59,8 +64,8 @@ export const dailyAudience = z.object({
 export type DailyAudience = z.infer<typeof dailyAudience>;
 export const audienceHistory = z.array(
   z.object({
-    day: z.iso.date(),
-    fetched: z.int(),
+    day: jstDay,
+    fetched: instant,
     payload: dailyAudience,
   }),
 );

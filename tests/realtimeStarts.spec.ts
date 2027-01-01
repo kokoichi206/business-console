@@ -10,7 +10,9 @@ test("ゲーム画面で 30 分の速報を更新し、失敗したら取得時�
     if (requests === 3) return route.fulfill({ status: 502 });
     return route.fulfill({
       json: {
-        fetched: Date.parse("2026-12-31T00:00:00+09:00") + requests * 60000,
+        fetched: new Date(
+          Date.parse("2026-12-31T00:00:00+09:00") + requests * 60000,
+        ),
         counts: [2, ...Array<number>(28).fill(0), requests],
       },
     });

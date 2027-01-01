@@ -1,5 +1,5 @@
 import { formatCount } from "../../formatCount.ts";
-import { day, hour, jst } from "@business-console/contracts/analytics";
+import { jst } from "@business-console/contracts/time";
 export function StartTrend({
   bins,
   start,
@@ -8,31 +8,29 @@ export function StartTrend({
   comparisonEnd,
 }: {
   bins: (number | null)[];
-  start: number;
+  start: Date;
   daily: boolean;
-  provisionalFrom?: number | undefined;
-  comparisonEnd?: number;
+  provisionalFrom?: Date | undefined;
+  comparisonEnd?: Date;
 }) {
   const max = Math.max(2, ...bins.filter((n) => n !== null));
   const step = 10 ** Math.floor(Math.log10(max / 2));
   const ceiling = Math.ceil(max / (2 * step)) * 2 * step;
   const short = bins.filter((n) => n !== null).length <= 6;
-  const points = bins.map((n, i) => ({
-    n,
-    provisional:
-      provisionalFrom !== undefined && start + i * hour >= provisionalFrom,
-    extra:
-      !daily &&
-      comparisonEnd !== undefined &&
-      start + i * hour >= comparisonEnd,
-    x: bins.length === 1 ? 197 : 49 + (i * 296) / (bins.length - 1),
-    y: 147 - (115 * (n ?? 0)) / ceiling,
-    label: daily
-      ? jst(start + i * day)
-          .slice(5, 10)
-          .replace("-", "/")
-      : jst(start + i * hour).slice(11),
-  }));
+  const from = jst(start);
+  const points = bins.map((n, i) => {
+    const at = from.add(i, daily ? "day" : "hour");
+    return {
+      n,
+      provisional:
+        provisionalFrom !== undefined && at.toDate() >= provisionalFrom,
+      extra:
+        !daily && comparisonEnd !== undefined && at.toDate() >= comparisonEnd,
+      x: bins.length === 1 ? 197 : 49 + (i * 296) / (bins.length - 1),
+      y: 147 - (115 * (n ?? 0)) / ceiling,
+      label: at.format(daily ? "MM/DD" : "HH:mm"),
+    };
+  });
   const extra = points.find((p) => p.extra);
   const division = extra ? extra.x - 148 / (bins.length - 1) : undefined;
   const description = (p: (typeof points)[number]) =>

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { hour } from "@business-console/contracts/analytics";
+import { shifted } from "@business-console/contracts/time";
 import { storeSample } from "@business-console/db";
 import { access, connection, post, cell } from "./analytics.ts";
 import type { Bindings } from "./app.ts";
@@ -53,7 +53,7 @@ export async function fetchGameMinutes(
   config: ReturnType<typeof connection>,
   token: string,
 ) {
-  const observed = Date.now();
+  const observed = new Date();
   const raw = await post(
     "https://analyticsdata.googleapis.com/v1beta/properties/" +
       config.property +
@@ -83,6 +83,6 @@ export async function saveGameMinutes(env: Bindings) {
       observed,
       payload: JSON.stringify(bins),
     },
-    observed - 48 * hour,
+    shifted(observed, -48, "hour"),
   );
 }

@@ -20,7 +20,7 @@ test("利用者の推移は欠測を飛び越さず同じゲームの前日と 7
 }) => {
   const history = [1, 6, 8].map((n) => ({
     day: "2026-12-0" + n,
-    fetched: Date.parse("2026-12-09T12:00:00+09:00"),
+    fetched: new Date("2026-12-09T12:00:00+09:00"),
     payload: {
       site: { active: 100, total: 140 },
       returning: n === 8 ? { active: 20, total: 25 } : null,

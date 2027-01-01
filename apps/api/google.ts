@@ -98,7 +98,7 @@ async function sourceToken(
   return refresh(config, value);
 }
 async function syncOne(env: Bindings, config: Settings, source: GoogleSource) {
-  const now = Date.now();
+  const now = new Date();
   let report = null;
   try {
     report = await fetchReport(source, await sourceToken(config, source), now);
