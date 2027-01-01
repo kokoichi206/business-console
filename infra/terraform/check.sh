@@ -17,3 +17,7 @@ mkdir "$work/traffic-sync"
 cp traffic-sync/.terraform.lock.hcl traffic-sync/*.tf "$work/traffic-sync/"
 terraform -chdir="$work/traffic-sync" init -backend=false -input=false -lockfile=readonly
 terraform -chdir="$work/traffic-sync" validate
+mkdir "$work/bi"
+cp bi/.terraform.lock.hcl bi/*.tf "$work/bi/"
+terraform -chdir="$work/bi" init -backend=false -input=false -lockfile=readonly
+terraform -chdir="$work/bi" validate

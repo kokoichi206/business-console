@@ -419,3 +419,48 @@ void test("当日未反映でも最新の保存日から 28 日と比較用の 7
     dates.slice(1),
   );
 });
+
+void test("BI の同時更新と古い編集を拒否し失敗時は直近の成功を残す", async () => {
+  const def = {
+    board: "試験",
+    title: "配信",
+    source: "html",
+    measure: "requests",
+    group: "time",
+    grain: "day",
+    days: 7,
+    frequency: 60,
+    chart: "line",
+    path: "",
+    event: "",
+    country: "",
+    channel: "",
+    denominator: "",
+    limit: 5,
+  } as const;
+  const key = await repo.saveQuery(db, def);
+  assert.ok(key);
+  const start = () => repo.beginQuery(db, key.id, key.revision, Date.now());
+  const first = await start();
+  assert.ok(first);
+  assert.equal(await start(), null);
+  const data = [{ label: "昨日", value: 1 }];
+  await repo.finishQuery(db, first, { data, through: null, bytes: 5 });
+  const next = await start();
+  assert.ok(next);
+  await repo.finishQuery(db, next, { failure: "失敗" });
+  const [card] = await repo.boards(db);
+  assert.ok(card);
+  assert.deepEqual(card.result, data);
+  assert.equal(card.failure, "失敗");
+  assert.equal((await repo.biHistory(db, key.id)).length, 2);
+  const stale = await start();
+  assert.ok(stale);
+  const updated = await repo.saveQuery(db, { ...def, days: 14 }, key);
+  assert.ok(updated);
+  await repo.finishQuery(db, stale, { data, through: null, bytes: 0 });
+  assert.equal((await repo.boards(db))[0]?.result, null);
+  assert.equal(await repo.deleteQuery(db, key.id, key.revision), false);
+  assert.ok(await repo.deleteQuery(db, key.id, updated.revision));
+  assert.deepEqual(await repo.biHistory(db, key.id), []);
+});

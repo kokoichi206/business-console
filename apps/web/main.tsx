@@ -1,3 +1,4 @@
+import { BI } from "./BI.tsx";
 import { Videos } from "./features/google/Videos.tsx";
 import { PageComparison } from "./features/sites/PageComparison.tsx";
 import { createRoot } from "react-dom/client";
@@ -20,7 +21,8 @@ import { Connections } from "./features/google/Connections.tsx";
 import { Posts } from "./features/publications/Posts.tsx";
 
 function Dashboard() {
-  const { path, query, filter, follow } = usePage();
+  const { path: route, query, filter, follow } = usePage();
+  const path = route === "/overview" ? "/" : route;
   const [stored, setPosts] = useState<Publication[]>();
   const [error, setError] = useState(false);
   const [games] = useState(savedGames);
@@ -29,7 +31,12 @@ function Dashboard() {
     return raw ? records.parse(JSON.parse(raw)) : null;
   });
   const preview =
-    path === "/import" || path === "/connections" ? null : temporary;
+    route === "/bi"
+      ? null
+      : path === "/import" || path === "/connections"
+        ? null
+        : temporary;
+  const showBI = route === "/bi" || (route === "/" && !preview);
   const audience =
     !preview && path === "/games" && query.get("gamesView") === "audience";
   const posts = preview ?? stored;
@@ -63,7 +70,8 @@ function Dashboard() {
         </div>
         <nav>
           {[
-            ["/", "全体"],
+            ["/bi", "BI"],
+            ["/overview", "全体"],
             ["/posts", "SNS・記事"],
             ["/videos", "動画"],
             ["/games", "ゲーム"],
@@ -73,7 +81,11 @@ function Dashboard() {
           ].map(([url, title]) => (
             <a
               key={url}
-              aria-current={path === url ? "page" : undefined}
+              aria-current={
+                (showBI ? "/bi" : path === "/" ? "/overview" : path) === url
+                  ? "page"
+                  : undefined
+              }
               href={url}
               onClick={follow}
             >
@@ -83,90 +95,104 @@ function Dashboard() {
         </nav>
       </header>
       <main id="main">
-        {preview && (
-          <div className="line preview">
-            このタブで CSV を確認中
-            <button
-              onClick={() => {
-                sessionStorage.removeItem("preview");
-                sessionStorage.removeItem("games");
-                location.assign("/");
-              }}
-            >
-              確認を終了
-            </button>
-          </div>
-        )}
-        {!preview && path === "/games" && (
-          <>
-            <Choice
-              name="ゲームの表示"
-              choices={[
-                ["activity", "行動"],
-                ["audience", "DAU・再訪"],
-              ]}
-              value={audience ? "audience" : "activity"}
-              onChange={(v) => filter("gamesView", v)}
-            />
-            {audience ? <Audience /> : <LiveStarts />}
-          </>
-        )}
-        {!preview && !audience && (path === "/sites" || path === "/games") && (
-          <PageComparison
-            games={path === "/games"}
-            query={query}
-            filter={filter}
-          />
-        )}
-        {!preview && path === "/videos" && <Videos {...{ query, filter }} />}
-        <Analytics
-          visible={!preview && !audience && (path === "/" || path === "/games")}
-          query={query}
-          filter={filter}
-        />
-        {!preview && (path === "/" || path === "/sites") && (
-          <SiteEvents query={query} filter={filter} />
-        )}
-        {path === "/connections" ? (
-          <Connections query={query} />
-        ) : error && !preview ? (
-          <p role="alert">
-            読み込めませんでした。<a href={path}>再読み込み</a>
-          </p>
-        ) : !posts ? (
-          <div className="loading" aria-label="読み込み中" />
-        ) : path === "/import" ? (
-          <Import existing={posts} />
+        {showBI ? (
+          <BI />
         ) : (
           <>
-            {!audience && (path === "/" || path === "/games") && (
-              <ImportedGames games={games} query={query} filter={filter} />
+            {preview && (
+              <div className="line preview">
+                このタブで CSV を確認中
+                <button
+                  onClick={() => {
+                    sessionStorage.removeItem("preview");
+                    sessionStorage.removeItem("games");
+                    location.assign("/");
+                  }}
+                >
+                  確認を終了
+                </button>
+              </div>
             )}
-            {(path === "/" || path === "/posts") && (
-              <Posts posts={other} title="SNS・記事" />
+            {!preview && path === "/games" && (
+              <>
+                <Choice
+                  name="ゲームの表示"
+                  choices={[
+                    ["activity", "行動"],
+                    ["audience", "DAU・再訪"],
+                  ]}
+                  value={audience ? "audience" : "activity"}
+                  onChange={(v) => filter("gamesView", v)}
+                />
+                {audience ? <Audience /> : <LiveStarts />}
+              </>
             )}
-            {(path === "/" || path === "/videos") && (
-              <Posts
-                posts={videos}
-                title={path === "/videos" ? "動画の取り込み記録" : "動画"}
-              />
+            {!preview &&
+              !audience &&
+              (path === "/sites" || path === "/games") && (
+                <PageComparison
+                  games={path === "/games"}
+                  query={query}
+                  filter={filter}
+                />
+              )}
+            {!preview && path === "/videos" && (
+              <Videos {...{ query, filter }} />
             )}
-            {((path === "/videos" && preview && !videos.length) ||
-              (path === "/posts" && !other.length) ||
-              (path === "/games" && preview && !games.size)) && (
-              <section className="empty">
-                <h1>
-                  {path === "/games" ? "ゲーム別のプレイ状況" : "公開後の実績"}
-                </h1>
-                <p>
-                  {path === "/games"
-                    ? "実績の CSV からプレイ開始回数を比較できます。"
-                    : "公開記録と実績の CSV を選んでください。"}
-                </p>
-                <a className="primary" href="/import" onClick={follow}>
-                  CSV を取り込む
-                </a>
-              </section>
+            <Analytics
+              visible={
+                !preview && !audience && (path === "/" || path === "/games")
+              }
+              query={query}
+              filter={filter}
+            />
+            {!preview && (path === "/" || path === "/sites") && (
+              <SiteEvents query={query} filter={filter} />
+            )}
+            {path === "/connections" ? (
+              <Connections query={query} />
+            ) : error && !preview ? (
+              <p role="alert">
+                読み込めませんでした。<a href={path}>再読み込み</a>
+              </p>
+            ) : !posts ? (
+              <div className="loading" aria-label="読み込み中" />
+            ) : path === "/import" ? (
+              <Import existing={posts} />
+            ) : (
+              <>
+                {!audience && (path === "/" || path === "/games") && (
+                  <ImportedGames games={games} query={query} filter={filter} />
+                )}
+                {(path === "/" || path === "/posts") && (
+                  <Posts posts={other} title="SNS・記事" />
+                )}
+                {(path === "/" || path === "/videos") && (
+                  <Posts
+                    posts={videos}
+                    title={path === "/videos" ? "動画の取り込み記録" : "動画"}
+                  />
+                )}
+                {((path === "/videos" && preview && !videos.length) ||
+                  (path === "/posts" && !other.length) ||
+                  (path === "/games" && preview && !games.size)) && (
+                  <section className="empty">
+                    <h1>
+                      {path === "/games"
+                        ? "ゲーム別のプレイ状況"
+                        : "公開後の実績"}
+                    </h1>
+                    <p>
+                      {path === "/games"
+                        ? "実績の CSV からプレイ開始回数を比較できます。"
+                        : "公開記録と実績の CSV を選んでください。"}
+                    </p>
+                    <a className="primary" href="/import" onClick={follow}>
+                      CSV を取り込む
+                    </a>
+                  </section>
+                )}
+              </>
             )}
           </>
         )}

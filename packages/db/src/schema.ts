@@ -122,3 +122,26 @@ export const audienceDays = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.scope, t.day] })],
 );
+
+export const biQueries = sqliteTable("bi_queries", {
+  id: text().primaryKey(),
+  revision: text().notNull(),
+  definition: text().notNull(),
+  result: text(),
+  updated: integer(),
+  through: text(),
+  attempted: integer(),
+  failure: text(),
+  lease: text(),
+});
+export const biRuns = sqliteTable("bi_runs", {
+  id: text().primaryKey(),
+  queryId: text()
+    .notNull()
+    .references(() => biQueries.id, { onDelete: "cascade" }),
+  started: integer().notNull(),
+  finished: integer().notNull(),
+  failure: text(),
+  rows: integer(),
+  bytes: integer(),
+});

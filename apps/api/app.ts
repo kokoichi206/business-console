@@ -1,3 +1,4 @@
+import { bi } from "./bi.ts";
 import {
   gameIntervalRequest,
   gameTrendRequest,
@@ -32,6 +33,7 @@ export type Bindings = {
   DB: D1Database;
   POPULARITY: R2Bucket;
   ANALYTICS: string;
+  BI_READER?: string;
   GOOGLE_OAUTH: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
   TEAM: string;
@@ -92,6 +94,10 @@ export function createApp(
   app.use("/api/google/*", bodyLimit({ maxSize: 1024 }), async (c, next) =>
     c.req.method === "POST" ? writes(c, next) : next(),
   );
+  app.use("/api/bi/*", bodyLimit({ maxSize: 8192 }), async (c, next) =>
+    c.req.method === "POST" ? writes(c, next) : next(),
+  );
+  app.route("/api/bi", bi);
   app.route("/api/google", google);
   app.post("/api/pages/games", async (c) => {
     const body: unknown = await c.req.json();

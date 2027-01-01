@@ -1,3 +1,4 @@
+import { scheduleBI } from "./bi.ts";
 import { syncAudience } from "./audience.ts";
 import { syncPages } from "./pages.ts";
 import { syncGoogle } from "./google.ts";
@@ -35,6 +36,13 @@ export default {
   fetch: app.fetch,
   async scheduled(event: { cron: string }, env: Bindings) {
     if (event.cron === "37 */6 * * *") return syncGoogle(env);
+    if (event.cron === "6,21,36,51 * * * *" && env.BI_READER) {
+      await Promise.all([
+        scheduleBI(env, env.BI_READER),
+        env.ANALYTICS ? sample(env, "bite") : undefined,
+      ]);
+      return;
+    }
     if (!env.ANALYTICS) return;
     switch (event.cron) {
       case "3,8,13,18,23,28,33,38,43,48,53,58 * * * *": {

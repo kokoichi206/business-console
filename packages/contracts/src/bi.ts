@@ -1,0 +1,135 @@
+import { z } from "zod";
+export const sources = {
+  traffic: {
+    label: "Cloudflare · 全通信",
+    measures: {
+      requests: "リクエスト",
+      bytes: "転送量 (MB)",
+      errors: "エラー率 (%)",
+    },
+    groups: ["time", "path", "country", "device", "status", "browser", "cache"],
+  },
+  html: {
+    label: "Cloudflare · HTML 配信",
+    measures: { requests: "配信件数", visits: "訪問数", bytes: "転送量 (MB)" },
+    groups: ["time", "path", "country", "device", "browser"],
+  },
+  events: {
+    label: "GA4 · イベント",
+    measures: { events: "イベント数", ratio: "イベント数の比率 (%)" },
+    groups: ["time", "path", "event"],
+  },
+  audience: {
+    label: "GA4 · 日別人数",
+    measures: { active: "アクティブユーザー", players: "ゲーム開始人数" },
+    groups: ["time"],
+  },
+  channels: {
+    label: "GA4 · 流入",
+    measures: { events: "イベント数" },
+    groups: ["time", "path", "channel", "source", "campaign"],
+  },
+} as const;
+export const groups = {
+  time: "時系列",
+  path: "ページ",
+  country: "国",
+  device: "端末",
+  status: "HTTP ステータス",
+  browser: "ブラウザ",
+  cache: "キャッシュ",
+  event: "イベント",
+  channel: "流入チャネル",
+  source: "参照元 / メディア",
+  campaign: "キャンペーン",
+};
+export const grains = { half: "30 分", hour: "1 時間", day: "日", week: "週" };
+export const charts = {
+  line: "折れ線",
+  bar: "棒",
+  table: "表",
+  number: "数値",
+};
+const word = z.string().trim().min(1).max(60);
+const filter = z.string().trim().max(180);
+export const definition = z
+  .strictObject({
+    board: word,
+    title: word,
+    source: z.enum(["traffic", "html", "events", "audience", "channels"]),
+    measure: z.enum([
+      "requests",
+      "bytes",
+      "errors",
+      "visits",
+      "events",
+      "ratio",
+      "active",
+      "players",
+    ]),
+    group: z.enum([
+      "time",
+      "path",
+      "country",
+      "device",
+      "status",
+      "browser",
+      "cache",
+      "event",
+      "channel",
+      "source",
+      "campaign",
+    ]),
+    grain: z.enum(["half", "hour", "day", "week"]),
+    chart: z.enum(["line", "bar", "table", "number"]),
+    days: z.int().min(1).max(90),
+    frequency: z.union([
+      z.literal(0),
+      z.literal(15),
+      z.literal(60),
+      z.literal(1440),
+    ]),
+    path: filter,
+    event: filter,
+    denominator: filter,
+    country: filter,
+    channel: filter,
+    limit: z.int().min(1).max(50),
+  })
+  .refine((q) => {
+    const s = sources[q.source];
+    return (
+      Object.hasOwn(s.measures, q.measure) &&
+      s.groups.some((g) => g === q.group) &&
+      (q.source !== "audience" ||
+        (q.grain === "day" && q.chart !== "number")) &&
+      (q.source !== "channels" || ["day", "week"].includes(q.grain)) &&
+      (q.measure !== "ratio" ||
+        (q.event && q.denominator && q.group !== "event")) &&
+      (!q.event || q.source === "events" || q.source === "channels") &&
+      (!q.channel || q.source === "channels") &&
+      (!q.country || q.source === "html" || q.source === "traffic") &&
+      ((q.chart !== "line" && q.chart !== "number") || q.group === "time") &&
+      (q.group !== "event" || !q.event) &&
+      (q.group !== "time" ||
+        q.chart === "number" ||
+        q.days * { half: 48, hour: 24, day: 1, week: 1 }[q.grain] <= 720)
+    );
+  }, "指標と集計条件を確認してください。時系列は 720 点以内です。");
+export type Definition = z.infer<typeof definition>;
+export const points = z
+  .array(z.object({ label: z.string(), value: z.number().nullable() }))
+  .max(720);
+export type Points = z.infer<typeof points>;
+export const card = z.object({
+  id: z.string(),
+  revision: z.string(),
+  definition,
+  result: points.nullable(),
+  updated: z.number().nullable(),
+  attempted: z.number().nullable(),
+  failure: z.string().nullable(),
+  through: z.string().nullable(),
+  running: z.boolean(),
+});
+export type Card = z.infer<typeof card>;

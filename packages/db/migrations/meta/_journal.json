@@ -29,6 +29,13 @@
       "when": 1798808511719,
       "tag": "0007_normalize_publication_times",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798817035424,
+      "tag": "0008_bi_queries",
+      "breakpoints": true
     }
   ]
 }
