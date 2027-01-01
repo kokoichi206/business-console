@@ -47,7 +47,7 @@ test("取り込みと再読み込み", async ({ page }) => {
     },
   ]);
   await page.getByText("すべて選択").click();
-  await page.getByRole("button", { name: "取り込んで全体を見る" }).click();
+  await page.getByRole("button", { name: "取り込んで実績を見る" }).click();
   await expect(page.locator(".post")).toHaveCount(1);
   await expect(page.locator(".post")).toContainText("0 回");
   await page.getByLabel("集計期間").selectOption("3");
@@ -112,7 +112,7 @@ test("タブ切り替えと履歴移動で文書と公開記録を再取得し�
   await page.goto("/");
   await expect(page.locator(".loading")).toHaveCount(0);
   const nav = page.getByRole("navigation");
-  for (const name of ["SNS・記事", "動画", "ゲーム", "取り込み", "全体"]) {
+  for (const name of ["SNS・記事", "動画", "ゲーム", "取り込み", "BI"]) {
     const link = nav.getByRole("link", { name });
     await link.click();
     await expect(link).toHaveAttribute("aria-current", "page");
@@ -120,7 +120,7 @@ test("タブ切り替えと履歴移動で文書と公開記録を再取得し�
   await page.goBack();
   await expect(page).toHaveURL(/\/import$/);
   await page.goForward();
-  await expect(nav.getByText("全体")).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByText("BI")).toHaveAttribute("aria-current", "page");
   expect(requests).toEqual(["/", "/api/publications"]);
 });
 test("ゲームの分析は本人に限定し異なるサイトからの更新を拒否する", async ({

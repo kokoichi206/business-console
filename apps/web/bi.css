@@ -142,3 +142,18 @@
     flex-direction: column;
   }
 }
+.bi-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+  font-size: 0.93rem;
+}
+.bi-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--action);
+}
+.bi-grid {
+  margin-bottom: 24px;
+}

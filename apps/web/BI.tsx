@@ -1,3 +1,4 @@
+import { dateKey } from "@business-console/contracts/time";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import {
@@ -215,8 +216,9 @@ function Editor({
                 ...initial,
                 title: q.title,
                 board: q.board,
-                days: q.days,
-                frequency: q.frequency,
+                days: source === "stream" ? 1 : q.days,
+                grain: source === "stream" ? "half" : "day",
+                frequency: source === "stream" ? 15 : q.frequency,
                 source,
                 measure: definition.shape.measure.parse(
                   Object.keys(sources[source].measures)[0],
@@ -290,12 +292,18 @@ function Editor({
         pick(
           "grain",
           "粒度",
-          q.source === "channels" ? { day: "日", week: "週" } : grains,
+          q.source === "stream"
+            ? { half: "30 分", hour: "1 時間", day: "日" }
+            : q.source === "channels"
+              ? { day: "日", week: "週" }
+              : grains,
         )}
-      {input("days", "今日を含む日数（1〜90）")}
+      {q.source !== "stream" && input("days", "今日を含む日数（1〜90）")}
       {q.group !== "time" && input("limit", "上位件数（1〜50）")}
       {input("path", "ページパス（完全一致）")}
-      {(q.source === "events" || q.source === "channels") &&
+      {(q.source === "stream" ||
+        q.source === "events" ||
+        q.source === "channels") &&
         q.group !== "event" &&
         input(
           "event",
@@ -339,6 +347,31 @@ export function BI() {
       .then(set)
       .catch(() => fail("保存したグラフを読み込めませんでした。"));
   }, []);
+  const [include, setInclude] = useState(true);
+  const [today, setToday] = useState(() => dateKey(new Date()));
+  const streaming = cards?.some((c) => c.definition.source === "stream");
+  useEffect(() => {
+    if (!streaming || draft || busy) return;
+    let current = true;
+    function reload() {
+      setToday(dateKey(new Date()));
+      if (document.hidden) return;
+      void load()
+        .then((rows) => {
+          if (current) set(rows);
+        })
+        .catch(() => {
+          if (current) fail("保存結果の再取得に失敗しました。");
+        });
+    }
+    const timer = setInterval(reload, 60000);
+    document.addEventListener("visibilitychange", reload);
+    return () => {
+      current = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", reload);
+    };
+  }, [streaming, draft, busy]);
   const names = [...new Set(cards?.map((c) => c.definition.board))];
   const board = names.includes(selected)
     ? selected
@@ -433,6 +466,19 @@ export function BI() {
         </fieldset>
       ) : (
         <>
+          {cards?.some(
+            (c) =>
+              c.definition.board === board && c.definition.source === "stream",
+          ) && (
+            <label className="bi-toggle">
+              <input
+                type="checkbox"
+                checked={include}
+                onChange={(e) => setInclude(e.target.checked)}
+              />{" "}
+              今日の速報を含む（暫定値）
+            </label>
+          )}
           {names.length > 0 && (
             <Choice
               name="ボード"
@@ -447,7 +493,16 @@ export function BI() {
           )}
           <div className="bi-grid">
             {cards
-              ?.filter((c) => c.definition.board === board)
+              ?.filter(
+                (c) =>
+                  c.definition.board === board &&
+                  (include || c.definition.source !== "stream"),
+              )
+              .sort(
+                (a, b) =>
+                  Number(b.definition.source === "stream") -
+                  Number(a.definition.source === "stream"),
+              )
               .map((c) => {
                 const d = c.definition;
                 return (
@@ -459,7 +514,13 @@ export function BI() {
                       {sources[d.source].label} · {d.days} 日間
                     </small>
                     <h2>{d.title}</h2>
-                    {c.result && <Plot rows={c.result} chart={d.chart} />}
+                    {d.source === "stream" &&
+                    (c.result === null ||
+                      (c.through !== null && !c.through.startsWith(today))) ? (
+                      <p>本日のデータ待ち</p>
+                    ) : (
+                      c.result && <Plot rows={c.result} chart={d.chart} />
+                    )}
                     <footer>
                       {c.through && <div>最終データ {c.through}</div>}
                       {c.updated ? "取得 " + date(c.updated) : "未取得"} ·{" "}

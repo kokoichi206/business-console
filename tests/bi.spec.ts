@@ -70,3 +70,48 @@ test("BI は保存結果だけを読み込み小画面でも条件を複製で�
     await page.evaluate(() => document.body.scrollWidth),
   ).toBeLessThanOrEqual(375);
 });
+
+test("旧全体からも BI を開き前日の速報を隠して切り替える", async ({ page }) => {
+  await page.route("**/api/bi/cards", (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: "today",
+          revision: "one",
+          definition: {
+            board: "分析",
+            title: "本日の開始",
+            source: "stream",
+            measure: "events",
+            group: "time",
+            grain: "half",
+            days: 1,
+            frequency: 15,
+            event: "start",
+            path: "",
+            channel: "",
+            country: "",
+            denominator: "",
+            limit: 10,
+            chart: "number",
+          },
+          result: [{ label: "期間全体", value: 987 }],
+          through: "2020-01-01 23:59",
+          updated: 1,
+          attempted: 1,
+          failure: null,
+          running: false,
+        },
+      ],
+    }),
+  );
+  await page.goto("/overview");
+  const toggle = page.getByRole("checkbox", { name: /今日の速報/ });
+  await expect(toggle).toBeChecked();
+  await expect(page.getByRole("article")).toContainText("本日のデータ待ち");
+  await expect(page.getByRole("article")).not.toContainText("987");
+  await toggle.uncheck();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await toggle.check();
+  await expect(page.getByRole("article")).toHaveCount(1);
+});

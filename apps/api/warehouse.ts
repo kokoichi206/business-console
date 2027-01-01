@@ -1,8 +1,10 @@
+import { dateKey } from "@business-console/contracts/time";
 import { SignJWT, importPKCS8 } from "jose";
 import { z } from "zod";
 import { points, type Definition } from "@business-console/contracts/bi";
 import { post } from "./analytics.ts";
 
+export class WaitingForExport extends Error {}
 const credential = z.object({
   project: z.string().regex(/^[a-z][a-z0-9-]+$/),
   property: z.string().regex(/^\d+$/),
@@ -19,6 +21,7 @@ const clock = {
   week: "CAST(DATE_TRUNC(DATE(t,'Asia/Tokyo'),WEEK(MONDAY)) AS STRING)",
 };
 const measures = {
+  users: "COUNT(DISTINCT user_pseudo_id)",
   requests: "SUM(requests)",
   bytes: "ROUND(SUM(sum_edgeResponseBytes)/1000000,2)",
   visits: "SUM(sum_visits)",
@@ -33,8 +36,10 @@ const measures = {
 export function buildQuery(
   c: Pick<Config, "project" | "property" | "first" | "host">,
   q: Definition,
-  live: boolean,
+  tables: ReadonlySet<string>,
+  now = new Date(),
 ) {
+  const live = Array.from(tables).some((t) => /^events_\d{8}$/.test(t));
   const params: Record<string, string> = {};
   const param = (name: string, value: string) => {
     params[name] = value;
@@ -66,6 +71,16 @@ export function buildQuery(
       table("cloudflare_reports", name) +
       " WHERE datetimeMinute >= " +
       since;
+  } else if (q.source === "stream") {
+    const day = dateKey(now).replaceAll("-", "");
+    const daily = "events_" + day;
+    const name = tables.has(daily) ? daily : "events_intraday_" + day;
+    if (!tables.has(name)) throw new WaitingForExport();
+    source =
+      "SELECT TIMESTAMP_MICROS(event_timestamp) t,event_name event,user_pseudo_id,COALESCE(REGEXP_EXTRACT((SELECT value.string_value FROM UNNEST(event_params) WHERE key='page_location' LIMIT 1),r'^https?://[^/]+(/[^?#]*)'),'(not set)') path,1 n FROM " +
+      table("analytics_" + c.property, name) +
+      " WHERE device.web_info.hostname=" +
+      param("host", c.host);
   } else {
     const people = q.source === "audience",
       channels = q.source === "channels",
@@ -107,7 +122,7 @@ export function buildQuery(
         param("path", q.path) +
         (player ? " AND eventName='level_start'" : "");
     if (live) {
-      const eventTable = table("analytics_" + c.property, "events_*");
+      const eventTable = table("analytics_" + c.property, "events_2*");
       const columns = people
         ? "TIMESTAMP(PARSE_DATE('%Y%m%d',event_date),'Asia/Tokyo') t,COUNT(DISTINCT user_pseudo_id) n"
         : `TIMESTAMP_MICROS(event_timestamp) t,event_name event,COALESCE(REGEXP_EXTRACT((SELECT value.string_value FROM UNNEST(event_params) WHERE key='page_location' LIMIT 1),r'^https?://[^/]+(/[^?#]*)'),'(not set)') path,1 n` +
@@ -119,9 +134,9 @@ export function buildQuery(
         columns +
         " FROM " +
         eventTable +
-        " WHERE _TABLE_SUFFIX BETWEEN GREATEST(" +
+        " WHERE _TABLE_SUFFIX BETWEEN SUBSTR(GREATEST(" +
         time +
-        ",REPLACE(@first,'-','')) AND FORMAT_DATE('%Y%m%d',CURRENT_DATE('Asia/Tokyo')) AND device.web_info.hostname=" +
+        ",REPLACE(@first,'-','')),2) AND SUBSTR(FORMAT_DATE('%Y%m%d',CURRENT_DATE('Asia/Tokyo')),2) AND device.web_info.hostname=" +
         param("host", c.host) +
         (people
           ? (player ? " AND event_name='level_start'" : " AND is_active_user") +
@@ -233,7 +248,7 @@ export async function warehouse(raw: string) {
     "https://bigquery.googleapis.com/bigquery/v2/projects/" + cfg.project;
   async function execute(
     q: Definition,
-    live: boolean,
+    tables: ReadonlySet<string>,
   ): Promise<ReturnType<typeof decode>> {
     const res = await fetch(base + "/queries", {
       method: "POST",
@@ -241,14 +256,17 @@ export async function warehouse(raw: string) {
         Authorization: "Bearer " + token,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(buildQuery(cfg, q, live)),
+      body: JSON.stringify(buildQuery(cfg, q, tables)),
       signal: AbortSignal.timeout(28000),
     });
     const json: unknown = await res.json();
     if (!res.ok) throw Error("BigQuery HTTP " + res.status);
     return decode(json);
   }
-  async function exported(page = ""): Promise<boolean> {
+  async function exported(
+    page = "",
+    tables = new Set<string>(),
+  ): Promise<Set<string>> {
     const res = await fetch(
       base +
         "/datasets/analytics_" +
@@ -260,7 +278,7 @@ export async function warehouse(raw: string) {
         signal: AbortSignal.timeout(10000),
       },
     );
-    if (res.status === 404) return false;
+    if (res.status === 404) return tables;
     if (!res.ok) throw Error("Metadata HTTP " + res.status);
     const input: unknown = await res.json();
     const list = z
@@ -273,19 +291,15 @@ export async function warehouse(raw: string) {
         nextPageToken: z.string().optional(),
       })
       .parse(input);
-    if (
-      list.tables.some((t) => /^events_\d{8}$/.test(t.tableReference.tableId))
-    )
-      return true;
-    if (list.nextPageToken) return exported(list.nextPageToken);
-    return false;
+    for (const t of list.tables) tables.add(t.tableReference.tableId);
+    return list.nextPageToken ? exported(list.nextPageToken, tables) : tables;
   }
-  let live: Promise<boolean> | undefined;
+  let live: Promise<Set<string>> | undefined;
   return async (q: Definition) =>
     execute(
       q,
       q.source === "traffic" || q.source === "html"
-        ? false
+        ? new Set<string>()
         : await (live ??= exported()),
     );
 }
