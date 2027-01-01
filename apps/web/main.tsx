@@ -22,7 +22,7 @@ import { Posts } from "./features/publications/Posts.tsx";
 
 function Dashboard() {
   const { path: route, query, filter, follow } = usePage();
-  const path = route === "/overview" ? "/" : route;
+  const path = route === "/overview" || route === "/" ? "/bi" : route;
   const [stored, setPosts] = useState<Publication[]>();
   const [error, setError] = useState(false);
   const [games] = useState(savedGames);
@@ -31,12 +31,12 @@ function Dashboard() {
     return raw ? records.parse(JSON.parse(raw)) : null;
   });
   const preview =
-    route === "/bi"
+    path === "/bi" && query.get("view") !== "imports"
       ? null
       : path === "/import" || path === "/connections"
         ? null
         : temporary;
-  const showBI = route === "/bi" || (route === "/" && !preview);
+  const showBI = path === "/bi" && query.get("view") !== "imports";
   const audience =
     !preview && path === "/games" && query.get("gamesView") === "audience";
   const posts = preview ?? stored;
@@ -71,7 +71,7 @@ function Dashboard() {
         <nav>
           {[
             ["/bi", "BI"],
-            ["/overview", "全体"],
+
             ["/posts", "SNS・記事"],
             ["/videos", "動画"],
             ["/games", "ゲーム"],
@@ -81,11 +81,7 @@ function Dashboard() {
           ].map(([url, title]) => (
             <a
               key={url}
-              aria-current={
-                (showBI ? "/bi" : path === "/" ? "/overview" : path) === url
-                  ? "page"
-                  : undefined
-              }
+              aria-current={path === url ? "page" : undefined}
               href={url}
               onClick={follow}
             >
@@ -96,9 +92,19 @@ function Dashboard() {
       </header>
       <main id="main">
         {showBI ? (
-          <BI />
+          <>
+            <BI />
+            <a className="primary" href="/bi?view=imports" onClick={follow}>
+              取り込み実績を見る
+            </a>
+          </>
         ) : (
           <>
+            {path === "/bi" && (
+              <a className="primary" href="/bi" onClick={follow}>
+                分析ボードに戻る
+              </a>
+            )}
             {preview && (
               <div className="line preview">
                 このタブで CSV を確認中
@@ -140,13 +146,11 @@ function Dashboard() {
               <Videos {...{ query, filter }} />
             )}
             <Analytics
-              visible={
-                !preview && !audience && (path === "/" || path === "/games")
-              }
+              visible={!preview && !audience && path === "/games"}
               query={query}
               filter={filter}
             />
-            {!preview && (path === "/" || path === "/sites") && (
+            {!preview && path === "/sites" && (
               <SiteEvents query={query} filter={filter} />
             )}
             {path === "/connections" ? (
@@ -161,13 +165,13 @@ function Dashboard() {
               <Import existing={posts} />
             ) : (
               <>
-                {!audience && (path === "/" || path === "/games") && (
+                {!audience && (path === "/bi" || path === "/games") && (
                   <ImportedGames games={games} query={query} filter={filter} />
                 )}
-                {(path === "/" || path === "/posts") && (
+                {(path === "/bi" || path === "/posts") && (
                   <Posts posts={other} title="SNS・記事" />
                 )}
-                {(path === "/" || path === "/videos") && (
+                {(path === "/bi" || path === "/videos") && (
                   <Posts
                     posts={videos}
                     title={path === "/videos" ? "動画の取り込み記録" : "動画"}

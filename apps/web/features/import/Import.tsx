@@ -68,7 +68,7 @@ export function Import({ existing }: { existing: Publication[] }) {
           JSON.stringify(Array.from(preview.games, ([k, v]) => [k, [...v]])),
         );
       if (!localOnly) sessionStorage.removeItem("preview");
-      location.assign("/overview");
+      location.assign("/bi?view=imports");
     } catch {
       setMessage("取り込みに失敗しました。再度ログインしてお試しください");
     } finally {
@@ -149,7 +149,7 @@ export function Import({ existing }: { existing: Publication[] }) {
               disabled={busy || (!selection.size && !preview.games.size)}
               onClick={() => void submit(false)}
             >
-              取り込んで全体を見る
+              取り込んで実績を見る
             </button>
           </footer>
         </>

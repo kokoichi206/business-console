@@ -10,7 +10,7 @@ import {
   finishQuery,
 } from "@business-console/db";
 import type { Bindings } from "./app.ts";
-import { warehouse } from "./warehouse.ts";
+import { warehouse, WaitingForExport } from "./warehouse.ts";
 
 const key = z.object({ id: z.uuid(), revision: z.uuid() });
 export const bi = new Hono<{ Bindings: Bindings }>();
@@ -63,10 +63,12 @@ async function refresh(
   let outcome;
   try {
     outcome = await (await reader())(run.spec);
-  } catch {
+  } catch (error) {
     outcome = {
       failure:
-        "BigQuery の集計に失敗しました。権限や処理上限を確認してください。",
+        error instanceof WaitingForExport
+          ? "本日の GA4 出力を待っています。"
+          : "BigQuery の集計に失敗しました。権限や処理上限を確認してください。",
     };
   }
   await finishQuery(env.DB, run, outcome);

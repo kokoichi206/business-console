@@ -14,6 +14,15 @@ export const sources = {
     measures: { requests: "配信件数", visits: "訪問数", bytes: "転送量 (MB)" },
     groups: ["time", "path", "country", "device", "browser"],
   },
+  stream: {
+    label: "GA4 · 今日の速報",
+    measures: {
+      events: "イベント数",
+      users: "識別できたユーザー数",
+      ratio: "イベント数の比率 (%)",
+    },
+    groups: ["time", "path", "event"],
+  },
   events: {
     label: "GA4 · イベント",
     measures: { events: "イベント数", ratio: "イベント数の比率 (%)" },
@@ -56,8 +65,16 @@ export const definition = z
   .strictObject({
     board: word,
     title: word,
-    source: z.enum(["traffic", "html", "events", "audience", "channels"]),
+    source: z.enum([
+      "stream",
+      "traffic",
+      "html",
+      "events",
+      "audience",
+      "channels",
+    ]),
     measure: z.enum([
+      "users",
       "requests",
       "bytes",
       "errors",
@@ -106,7 +123,11 @@ export const definition = z
       (q.source !== "channels" || ["day", "week"].includes(q.grain)) &&
       (q.measure !== "ratio" ||
         (q.event && q.denominator && q.group !== "event")) &&
-      (!q.event || q.source === "events" || q.source === "channels") &&
+      (q.source !== "stream" || (q.days === 1 && q.grain !== "week")) &&
+      (!q.event ||
+        q.source === "stream" ||
+        q.source === "events" ||
+        q.source === "channels") &&
       (!q.channel || q.source === "channels") &&
       (!q.country || q.source === "html" || q.source === "traffic") &&
       ((q.chart !== "line" && q.chart !== "number") || q.group === "time") &&
