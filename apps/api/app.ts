@@ -35,6 +35,7 @@ export type Bindings = {
   POPULARITY: R2Bucket;
   ANALYTICS: string;
   BI_READER?: string;
+  SOCIAL_WRITER?: string;
   GOOGLE_OAUTH: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
   TEAM: string;

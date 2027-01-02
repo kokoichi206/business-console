@@ -1,3 +1,4 @@
+import { archiveSocial } from "./socialArchive.ts";
 import { syncSocial } from "./socialSync.ts";
 import { scheduleBI } from "./bi.ts";
 import { syncAudience } from "./audience.ts";
@@ -49,6 +50,7 @@ export default {
     if (event.cron === "6,21,36,51 * * * *") {
       await Promise.all([
         scheduleBI(env),
+        archiveSocial(env),
         env.ANALYTICS ? sample(env, "bite") : undefined,
       ]);
       return;
