@@ -61,6 +61,19 @@ export const charts = {
 };
 const word = z.string().trim().min(1).max(60);
 const filter = z.string().trim().max(180);
+const clockTime = z.iso.time({ precision: -1 });
+const minute = z.string().regex(/^[0-5]\d$/);
+export const refreshPause = z
+  .discriminatedUnion("cycle", [
+    z.strictObject({
+      cycle: z.literal("day"),
+      start: clockTime,
+      end: clockTime,
+    }),
+    z.strictObject({ cycle: z.literal("hour"), start: minute, end: minute }),
+  ])
+  .refine((p) => p.start !== p.end);
+export type RefreshPause = z.infer<typeof refreshPause>;
 export const preset = z
   .strictObject({
     board: word,
@@ -100,6 +113,7 @@ export const preset = z
     grain: z.enum(["half", "hour", "day", "week"]),
     chart: z.enum(["line", "bar", "table", "number"]),
     days: z.int().min(1).max(90),
+    pause: refreshPause.optional(),
     frequency: z.union([
       z.literal(0),
       z.literal(15),
@@ -158,6 +172,7 @@ export const sqlDefinition = z.strictObject({
   title: word,
   chart: preset.shape.chart,
   frequency: preset.shape.frequency,
+  pause: preset.shape.pause,
   sql: readSql,
 });
 export type SqlDefinition = z.infer<typeof sqlDefinition>;
@@ -176,7 +191,7 @@ export const seriesItem = sqlDefinition
   });
 export type SeriesItem = z.infer<typeof seriesItem>;
 export const seriesDefinition = sqlDefinition
-  .pick({ board: true, title: true, frequency: true })
+  .pick({ board: true, title: true, frequency: true, pause: true })
   .extend({
     source: z.literal("series"),
     chart: z.literal("line"),

@@ -11,6 +11,7 @@ import {
   type Definition,
   type ChartResult,
 } from "@business-console/contracts/bi";
+import { jst } from "@business-console/contracts/time";
 import type { D1Database } from "@cloudflare/workers-types";
 import { drizzle } from "drizzle-orm/d1";
 import {
@@ -32,6 +33,18 @@ import {
   biQueryTags as links,
 } from "./schema.ts";
 const timeout = 300000;
+// 候補の抽出後に停止時刻をまたぐ場合があるので実行権の取得時にも判定する。
+function outsidePause(now: number) {
+  const start = sql`json_extract(${q.definition},'$.pause.start')`;
+  const end = sql`json_extract(${q.definition},'$.pause.end')`;
+  const clock = jst(new Date(now)).format("HH:mm");
+  const time = sql`(CASE WHEN json_extract(${q.definition},'$.pause.cycle')='hour' THEN ${clock.slice(3)} ELSE ${clock} END)`;
+  return sql`CASE
+    WHEN ${start} IS NULL THEN 1
+    WHEN ${start} < ${end} THEN ${time} < ${start} OR ${time} >= ${end}
+    ELSE ${time} >= ${end} AND ${time} < ${start}
+  END`;
+}
 export function dueQueries(db: D1Database, now: number) {
   const frequency = sql<number>`json_extract(${q.definition}, '$.frequency')`;
   const before = sql<number>`${now + 30000} - 60000 * CASE WHEN ${q.failure} IS NULL THEN ${frequency} ELSE min(60,${frequency}) END`;
@@ -41,6 +54,7 @@ export function dueQueries(db: D1Database, now: number) {
     .where(
       and(
         sql`${frequency} > 0`,
+        outsidePause(now),
         or(isNull(q.attempted), sql`${q.attempted} <= ${before}`),
       ),
     );
@@ -295,7 +309,10 @@ export async function beginQuery(
         or(isNull(q.lease), lt(q.attempted, started - timeout)),
         dueBefore === undefined
           ? undefined
-          : or(isNull(q.attempted), sql`${q.attempted} <= ${dueBefore}`),
+          : and(
+              outsidePause(started),
+              or(isNull(q.attempted), sql`${q.attempted} <= ${dueBefore}`),
+            ),
       ),
     )
     .returning({ spec: q.definition });

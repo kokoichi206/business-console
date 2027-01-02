@@ -568,3 +568,91 @@ test("プロダクトと SNS に時刻を揃えたグラフを置き、軸の変
     ).toBe(204);
   }
 });
+
+test("再集計なしで休止時間を設定し、手動更新と休止の解除ができる", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const headers = { Origin: String(baseURL) };
+  const definition = {
+    board: "テスト",
+    title: "更新時間",
+    source: "d1",
+    sql: "SELECT 42",
+    chart: "number",
+    frequency: 0,
+  };
+  const saved = await request.post("/api/bi/save", {
+    headers,
+    data: { definition },
+  });
+  const raw: unknown = await saved.json();
+  let key = card.pick({ id: true, revision: true }).parse(raw);
+  const calls: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/bi/run")) calls.push(r.url());
+  });
+  const panel = page.getByRole("article").filter({ hasText: definition.title });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  async function edit() {
+    const menu = panel.getByText("更新・編集・履歴");
+    if (!(await panel.getByRole("button", { name: "編集" }).isVisible()))
+      await menu.click();
+    await panel.getByRole("button", { name: "編集" }).click();
+  }
+  async function save() {
+    const done = page.waitForResponse("**/api/bi/save");
+    await button("保存（再集計なし）").click();
+    const result: unknown = await (await done).json();
+    key = card.pick({ id: true, revision: true }).parse(result);
+  }
+  try {
+    await page.setViewportSize({ width: 320, height: 930 });
+    await page.goto("/bi");
+    await edit();
+    const cycle = page.getByRole("combobox", { name: "自動更新の休止時間" });
+    await expect(cycle).toHaveCount(0);
+    await page
+      .getByRole("combobox", { name: "グラフの自動更新" })
+      .selectOption("15");
+    await cycle.selectOption("day");
+    await page.getByLabel("休止開始").fill("22:30");
+    await page.getByLabel("再開").fill("22:30");
+    await expect(button("保存（再集計なし）")).toBeDisabled();
+    await page.getByLabel("再開").fill("22:29");
+    await expect(page.getByRole("alert")).toContainText("自動更新されません");
+    await page.getByLabel("再開").fill("06:30");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.body.scrollWidth),
+    ).toBeLessThanOrEqual(320);
+    await save();
+    await expect(panel).toContainText("22:30〜翌 06:30");
+    await page.reload();
+    await edit();
+    await expect(page.getByLabel("休止開始")).toHaveValue("22:30");
+    await cycle.selectOption("hour");
+    await page.getByRole("combobox", { name: "休止開始" }).selectOption("51");
+    await page.getByRole("combobox", { name: "再開" }).selectOption("06");
+    await save();
+    await expect(panel).toContainText("毎時 51 分〜翌時 06 分");
+    expect(calls).toHaveLength(0);
+    await panel.getByText("更新・編集・履歴").click();
+    await panel.getByRole("button", { name: "更新", exact: true }).click();
+    await expect(panel).toContainText("42");
+    expect(calls).toHaveLength(1);
+    await edit();
+    await cycle.selectOption("none");
+    await save();
+    await expect(panel).toContainText("15 分ごと");
+    await expect(panel).not.toContainText("休止");
+    await expect(panel).toContainText("42");
+    expect(calls).toHaveLength(1);
+  } finally {
+    expect(
+      (await request.post("/api/bi/delete", { headers, data: key })).status(),
+    ).toBe(204);
+  }
+});
