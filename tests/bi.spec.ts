@@ -146,7 +146,7 @@ test("旧全体からも BI を開き前日の速報を隠して切り替える"
   await expect(page.getByRole("article")).toHaveCount(1);
 });
 
-test("集計を実行せずにカテゴリーとタグを保存し、詳細と再読み込みでも絞り込みを保つ", async ({
+test("再集計せずに 2 つのタブにグラフを置き詳細と再読み込みで選択を保つ", async ({
   page,
   request,
   baseURL,
@@ -198,36 +198,33 @@ test("集計を実行せずにカテゴリーとタグを保存し、詳細と�
       .filter({ hasText: definition.title });
     await panel.getByText("更新・編集・履歴").click();
     await panel.getByRole("button", { name: "編集" }).click();
-    await page.getByLabel("カテゴリー", { exact: true }).fill("SNS");
-    await page.getByLabel("タグ（カンマ区切り）").fill("流入, 体験版、流入");
     const tagGroup = page.getByRole("group", { name: "グラフのタグ" });
-    await expect(tagGroup.getByRole("button")).toHaveCount(2);
-    await tagGroup.getByRole("button", { name: "#体験版 ×" }).click();
-    await expect(page.getByLabel("タグ（カンマ区切り）")).toHaveValue("流入");
-    await page.getByLabel("タグ（カンマ区切り）").fill("流入, 体験版、流入");
+    await tagGroup.getByRole("button", { name: "SNS" }).click();
+    await tagGroup.getByRole("button", { name: "サンプル" }).click();
+    await tagGroup.getByRole("button", { name: "ゲーム" }).click();
     await page.getByRole("button", { name: "保存（再集計なし）" }).click();
-    await expect(panel).toContainText("#体験版");
+    await expect(panel).toContainText("SNS / ゲーム");
     const saved = (await rows()).find((row) => row.id === id);
-    expect(saved?.tags).toEqual(["流入", "体験版"]);
+    expect(saved?.tags).toEqual(["ゲーム"]);
     expect(saved?.definition).toEqual({ ...definition, board: "SNS" });
     expect(saved?.attempted).toBeNull();
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
-    await button("#流入").click();
+
     const detail = page.getByRole("link", { name: "X 投稿", exact: true });
     await detail.click();
     await expect(page).toHaveURL(/view=social/);
     await page.getByRole("link", { name: "分析ボードに戻る" }).click();
-    await expect(button("#流入")).toHaveAttribute("aria-pressed", "true");
-    await button("#体験版").click();
+    await expect(button("SNS")).toHaveAttribute("aria-pressed", "true");
+    await button("ゲーム").click();
     await expect(detail).toHaveCount(0);
     await expect(panel).toBeVisible();
     await button("この端末の初期表示にする").click();
     await page.reload();
-    await expect(button("SNS")).toHaveAttribute("aria-pressed", "true");
-    await expect(button("#体験版")).toHaveAttribute("aria-pressed", "true");
+    await expect(button("SNS")).toHaveAttribute("aria-pressed", "false");
+    await expect(button("ゲーム")).toHaveAttribute("aria-pressed", "true");
     await expect(panel).toBeVisible();
-    await button("すべて解除").click();
+    await button("すべて").click();
     await expect(detail).toBeVisible();
     expect(
       await page.evaluate(() => document.body.scrollWidth),
@@ -318,7 +315,8 @@ test("表示中のページの速報だけを確認してページ移動後は�
       route.fulfill({ status: 204 }),
     );
     await page.getByRole("button", { name: /グラフを追加/ }).click();
-    await page.getByLabel("カテゴリー", { exact: true }).fill("ページ検証");
+    await page.getByRole("button", { name: "項目から作成" }).click();
+    await page.getByRole("button", { name: "ページ検証" }).click();
     await page.getByLabel("グラフ名").fill("追加した指標");
     const saved = page.waitForResponse("**/api/bi/save");
     await page.getByRole("button", { name: "保存して実行" }).click();
@@ -333,5 +331,129 @@ test("表示中のページの速報だけを確認してページ移動後は�
       expect(
         (await request.post("/api/bi/delete", { headers, data })).status(),
       ).toBe(204);
+  }
+});
+test("入力 SQL は公開前に書き込みと複文を拒否し D1 の許可した投稿データだけを読める", async ({
+  request,
+  baseURL,
+}) => {
+  const owner = { Origin: String(baseURL) };
+  const q = {
+    board: "SNS",
+    title: "検証",
+    source: "d1",
+    frequency: 0,
+    chart: "bar",
+    sql: "SELECT '例' AS label, 12 AS value",
+  };
+  const send = (data: unknown, headers: Record<string, string> = owner) =>
+    request.post("/api/bi/preview", { data, headers });
+  for (const source of ["d1", "bigquery"]) {
+    for (const sql of [
+      "UPDATE demo SET n=42",
+      "DELETE FROM demo",
+      "DROP TABLE demo",
+      "WITH x AS (SELECT 1) DELETE FROM demo",
+      "SELECT 1; SELECT 2",
+      "PRAGMA query_only=OFF",
+      "SELECT 1; UPDATE demo SET n=2",
+      "SELECT 1\0; DROP TABLE demo",
+      "INSERT INTO demo VALUES (1)",
+    ]) {
+      const def = { ...q, source, sql };
+      expect((await send(def)).status()).toBe(400);
+      expect(
+        (
+          await request.post("/api/bi/save", {
+            headers: owner,
+            data: { definition: def },
+          })
+        ).status(),
+      ).toBe(400);
+    }
+  }
+  expect(
+    (await send(q, { ...owner, "Cf-Access-Jwt-Assertion": "agent" })).status(),
+  ).toBe(403);
+  expect(
+    (
+      await send(q, { ...owner, "Cf-Access-Jwt-Assertion": "publisher" })
+    ).status(),
+  ).toBe(403);
+  expect((await send(q, { Origin: "https://example.org" })).status()).toBe(403);
+  const res = await send(q);
+  expect(res.status(), await res.text()).toBe(200);
+  const actual: unknown = await res.json();
+  expect(actual).toEqual({
+    data: [{ label: "例", value: 12 }],
+    through: null,
+    bytes: 0,
+  });
+  for (const sql of [
+    "SELECT * FROM social_accounts",
+    "SELECT * FROM bi_queries",
+    "SELECT * FROM social_posts",
+    "SELECT * FROM snapshot",
+    "SELECT 1,2,3",
+  ]) {
+    expect((await send({ ...q, sql })).status()).toBe(422);
+  }
+  const result = await send({
+    ...q,
+    sql: "WITH a AS (SELECT id, impression_count FROM posts) SELECT COUNT(*) FROM a LEFT JOIN samples USING (id);",
+  });
+  expect(result.status(), await result.text()).toBe(200);
+});
+test("SQL をプレビューして D1 のグラフを保存し再表示しても実行しない", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const headers = { Origin: String(baseURL) };
+  const paths: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/bi/run") || r.url().endsWith("/api/bi/preview"))
+      paths.push(new URL(r.url()).pathname);
+  });
+  await page.goto("/bi");
+  await page.getByRole("button", { name: "SNS", exact: true }).click();
+  await page.getByRole("button", { name: /グラフを追加/ }).click();
+  await expect(
+    page.getByRole("button", { name: "D1 投稿実績" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const sql = page.getByRole("textbox", { name: "SQL", exact: true });
+  await page.getByRole("button", { name: "例を挿入" }).click();
+  await expect(sql).toHaveValue(/FROM posts/);
+  await sql.fill("DELETE FROM demo");
+  const execute = page.getByRole("button", { name: "SQL を実行" });
+  await expect(execute).toBeDisabled();
+  await sql.fill("SELECT 'サンプル' AS label, 42 AS value");
+  await execute.click();
+  await expect(page.getByText("プレビュー · 1 件")).toBeVisible();
+  await page.getByLabel("グラフ名").fill("検証用のグラフ");
+  await page.getByLabel("新しいタグ").fill("テスト");
+  await page.getByRole("button", { name: "追加", exact: true }).click();
+  await expect(page.getByRole("button", { name: "テスト" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await page.setViewportSize({ width: 320, height: 920 });
+  expect(
+    await page.evaluate(() => document.body.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  const save = page.waitForResponse("**/api/bi/save");
+  await page.getByRole("button", { name: "保存して実行" }).click();
+  const raw: unknown = await (await save).json();
+  const data = card.pick({ id: true, revision: true }).parse(raw);
+  try {
+    await expect(page.getByRole("article")).toContainText("42");
+    await page.reload();
+    await page.getByRole("button", { name: "テスト" }).click();
+    await expect(page.getByRole("article")).toContainText("42");
+    expect(paths).toEqual(["/api/bi/preview", "/api/bi/run"]);
+  } finally {
+    expect(
+      (await request.post("/api/bi/delete", { headers, data })).status(),
+    ).toBe(204);
   }
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { build } from "esbuild";
+import { workerModules } from "./workerModules.ts";
 import { Miniflare, Response, convertV4MiniflareOptions } from "miniflare";
 import { applyTestMigrations } from "@business-console/db/testing";
 import { googleSources } from "@business-console/db";
@@ -8,14 +8,9 @@ import { connections, account } from "@business-console/contracts/google";
 import { z } from "zod";
 
 void test("本人の同意後に選んだ接続先だけを登録し両サービスの実績を独立して更新する", async () => {
-  const bundle = await build({
+  const modules = await workerModules({
     entryPoints: ["tests/local.ts"],
-    bundle: true,
-    format: "esm",
-    write: false,
   });
-  const script = bundle.outputFiles[0]?.text;
-  assert(script);
   const channel = "UC" + "a".repeat(22);
   const video = "abcdefghijk";
   const clientId = "example";
@@ -24,8 +19,7 @@ void test("本人の同意後に選んだ接続先だけを登録し両サービ
     partial = false;
   const mf = new Miniflare(
     convertV4MiniflareOptions({
-      modules: true,
-      script,
+      modules,
       compatibilityDate: "2026-11-01",
       d1Databases: ["DB"],
       bindings: {

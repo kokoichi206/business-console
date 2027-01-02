@@ -1,6 +1,7 @@
 import { dateKey } from "@business-console/contracts/time";
 import { SignJWT, importPKCS8 } from "jose";
 import { z } from "zod";
+import { chartSelect, chartPoints, ChartError } from "./chartSql.ts";
 import { points, type QuerySpec } from "@business-console/contracts/bi";
 import { post } from "./analytics.ts";
 
@@ -294,13 +295,15 @@ export async function warehouse(raw: string) {
     return list.nextPageToken ? exported(list.nextPageToken, tables) : tables;
   }
   let live: Promise<Set<string>> | undefined;
-  return async (q: QuerySpec) =>
-    execute(
-      q,
-      q.source === "traffic" || q.source === "html"
-        ? new Set<string>()
-        : await (live ??= exported()),
-    );
+  return async (q: QuerySpec | string) =>
+    typeof q === "string"
+      ? bigQueryChart(cfg, token, q)
+      : execute(
+          q,
+          q.source === "traffic" || q.source === "html"
+            ? new Set<string>()
+            : await (live ??= exported()),
+        );
 }
 function decode(json: unknown) {
   const result = response.parse(json);
@@ -310,6 +313,138 @@ function decode(json: unknown) {
       result.rows.map(({ f }) => ({ label: f[0].v, value: f[1].v })),
     ),
     through: result.rows[0]?.f[2].v ?? null,
+    bytes: result.totalBytesProcessed,
+  };
+}
+
+const checkedSelect = z.object({
+  statistics: z.object({
+    query: z.object({
+      statementType: z.literal("SELECT"),
+      referencedRoutines: z.array(z.unknown()).max(0).optional(),
+      referencedTables: z
+        .array(
+          z.object({
+            projectId: z.string(),
+            datasetId: z.string(),
+            tableId: z.string(),
+          }),
+        )
+        .default([]),
+      schema: z.object({
+        fields: z
+          .array(z.object({ type: z.string(), mode: z.string().optional() }))
+          .min(1)
+          .max(2),
+      }),
+    }),
+  }),
+});
+const customOutput = z.object({
+  jobComplete: z.literal(true),
+  totalRows: z.coerce.number(),
+  totalBytesProcessed: z.coerce.number(),
+  rows: z
+    .array(z.object({ f: z.array(z.object({ v: z.string().nullable() })) }))
+    .default([]),
+});
+export async function bigQueryChart(
+  cfg: Pick<Config, "project" | "property">,
+  token: string,
+  input: string,
+) {
+  const query = {
+    query: chartSelect(input),
+    useLegacySql: false,
+    maximumBytesBilled: "536870912",
+  };
+  const location = "asia-northeast1";
+  async function send(path: string, body: unknown) {
+    const res = await fetch(
+      "https://bigquery.googleapis.com/bigquery/v2/projects/" +
+        cfg.project +
+        path,
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+        redirect: "error",
+        signal: AbortSignal.timeout(28000),
+      },
+    );
+    const value: unknown = await res.json();
+    if (!res.ok) {
+      const issue = z
+        .object({
+          error: z.object({
+            errors: z.array(
+              z.object({ reason: z.string(), message: z.string() }),
+            ),
+          }),
+        })
+        .safeParse(value);
+      const first = issue.success ? issue.data.error.errors[0] : undefined;
+      throw new ChartError(
+        first?.reason === "invalidQuery"
+          ? first.message.slice(0, 400)
+          : "BigQuery のテーブル名、権限、処理上限を確認してください。",
+      );
+    }
+    return value;
+  }
+  // 判定と実行で同じクエリを使う。BigQuery が SELECT と判定できない場合は実行しない。
+  const checked = checkedSelect.safeParse(
+    await send("/jobs", {
+      jobReference: {
+        projectId: cfg.project,
+        jobId: crypto.randomUUID(),
+        location,
+      },
+      configuration: { dryRun: true, query },
+    }),
+  );
+  if (!checked.success)
+    throw new ChartError(
+      "読み取り専用の SELECT で 1〜2 列を返してください。ルーチンは使用できません。",
+    );
+  const { referencedTables, schema } = checked.data.statistics.query;
+  if (
+    referencedTables.some(
+      (t) =>
+        t.projectId !== cfg.project ||
+        !(
+          ["analytics_reports", "cloudflare_reports"].includes(t.datasetId) ||
+          (t.datasetId === "analytics_" + cfg.property &&
+            t.tableId.startsWith("events_"))
+        ),
+    )
+  )
+    throw new ChartError("この BI に接続したデータセットだけを参照できます。");
+  if (
+    schema.fields.some((f) => f.mode === "REPEATED") ||
+    schema.fields
+      .slice(-1)
+      .some(
+        (f) => !["FLOAT", "INTEGER", "NUMERIC", "BIGNUMERIC"].includes(f.type),
+      )
+  )
+    throw new ChartError("最後の列には数値を指定してください。");
+  const result = customOutput.parse(
+    await send("/queries", {
+      ...query,
+      location,
+      maxResults: 721,
+      timeoutMs: 20000,
+    }),
+  );
+  if (result.totalRows !== result.rows.length)
+    throw new ChartError("結果が大きすぎます。集計範囲を絞ってください。");
+  return {
+    data: chartPoints(result.rows.map((r) => r.f.map((c) => c.v))),
+    through: null,
     bytes: result.totalBytesProcessed,
   };
 }

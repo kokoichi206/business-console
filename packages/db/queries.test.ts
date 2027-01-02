@@ -424,7 +424,6 @@ async function firstPage(store: D1Database) {
   return (
     await repo.boardPage(store, {
       board: "",
-      tags: [],
       include: true,
       offset: 0,
     })
@@ -598,7 +597,7 @@ void test("BI 定期実行は手動を除き期限に達した集計の ID と�
 void test("BI の一覧は条件に合うページだけを読み速報は変更のある分だけを返す", async () => {
   const store = await runtime.getD1Database("BI_PAGE");
   await applyTestMigrations(store);
-  const input = { board: "", tags: [], include: true, offset: 0 };
+  const input = { board: "", include: true, offset: 0 };
   const data = [{ label: "今", value: 1 }];
   for (let i = 0; i < 28; i++) {
     const d =
@@ -628,8 +627,7 @@ void test("BI の一覧は条件に合うページだけを読み速報は変更
   assert.equal(first.hasStream, true);
   const single = await repo.boardPage(store, {
     ...input,
-    board: "試験",
-    tags: ["速報", "体験版", "流入"],
+    board: "流入",
   });
   assert.deepEqual(
     single.cards.map((c) => c.id),
@@ -661,7 +659,7 @@ void test("BI の一覧は条件に合うページだけを読み速報は変更
   assert.equal(last.cards.length, 8);
   assert.equal(last.cards[0]?.id, "14");
   assert.equal(await repo.deleteQuery(store, "2", "new"), true);
-  const remaining = await repo.boardPage(store, { ...input, tags: ["体験版"] });
+  const remaining = await repo.boardPage(store, { ...input, board: "体験版" });
   assert.deepEqual(
     remaining.cards.map((c) => c.id),
     ["4"],

@@ -19,12 +19,14 @@ import {
   getTableColumns,
   inArray,
   desc,
+  gte,
   lt,
   isNull,
   or,
   sql,
 } from "drizzle-orm";
 import {
+  socialSamples as samples,
   biQueries as q,
   biRuns as runs,
   biQueryTags as links,
@@ -47,7 +49,15 @@ const category = sql<string>`json_extract(${q.definition},'$.board')`;
 const source = sql<string>`json_extract(${q.definition},'$.source')`;
 const stream = sql`${source}='stream'`;
 const order = [desc(stream), sql`rowid`];
-const provider = sql<string>`CASE WHEN ${source} IN ('traffic','html') THEN 'Cloudflare' ELSE 'GA4' END`;
+function inTab(store: ReturnType<typeof drizzle>, tag: string) {
+  return or(
+    eq(category, tag),
+    inArray(
+      q.id,
+      store.select({ id: links.queryId }).from(links).where(eq(links.tag, tag)),
+    ),
+  );
+}
 const fields = {
   ...getTableColumns(q),
   tags: sql<string>`(SELECT json_group_array(tag ORDER BY rowid) FROM bi_query_tags WHERE queryId=bi_queries.id)`,
@@ -72,23 +82,7 @@ export async function boardPage(
   filter: CardFilter,
 ): Promise<BoardPage> {
   const store = drizzle(db);
-  const scope = filter.board ? eq(category, filter.board) : undefined;
-  const matches = and(
-    scope,
-    ...filter.tags.map((tag) => {
-      const assigned = inArray(
-        q.id,
-        store
-          .select({ id: links.queryId })
-          .from(links)
-          .where(eq(links.tag, tag)),
-      );
-      if (tag === "速報") return or(stream, assigned);
-      if (tag === "GA4" || tag === "Cloudflare")
-        return or(eq(provider, tag), assigned);
-      return assigned;
-    }),
-  );
+  const matches = filter.board ? inTab(store, filter.board) : undefined;
   const visible = and(
     matches,
     filter.include ? undefined : sql`NOT (${stream})`,
@@ -100,7 +94,7 @@ export async function boardPage(
     .orderBy(...order)
     .limit(pageSize)
     .offset(filter.offset);
-  const [rows, counts, categories, labels, sources] = await store.batch([
+  const [rows, counts, categories, labels] = await store.batch([
     store
       .select(fields)
       .from(q)
@@ -112,15 +106,7 @@ export async function boardPage(
       .where(matches)
       .groupBy(stream),
     store.selectDistinct({ name: category }).from(q),
-    store
-      .selectDistinct({ tag: links.tag })
-      .from(links)
-      .innerJoin(q, eq(q.id, links.queryId))
-      .where(scope),
-    store
-      .selectDistinct({ provider, live: sql<number>`${stream}` })
-      .from(q)
-      .where(scope),
+    store.selectDistinct({ tag: links.tag }).from(links),
   ]);
   const total = counts.reduce(
     (n, r) => n + (filter.include || !r.live ? r.n : 0),
@@ -130,13 +116,10 @@ export async function boardPage(
     cards: rows.map(parseCard),
     total,
     hasStream: counts.some((r) => r.live === 1),
-    categories: categories.map((c) => c.name),
-    tags: labels.map((x) => x.tag),
-    autoTags: [
+    tags: [
       ...new Set([
-        ...sources.flatMap((x) =>
-          x.live ? [x.provider, "速報"] : [x.provider],
-        ),
+        ...categories.map((r) => r.name),
+        ...labels.map((x) => x.tag),
       ]),
     ],
   };
@@ -242,7 +225,7 @@ export async function saveQuery(
         ),
     })
     .from(q)
-    .where(eq(category, def.board))
+    .where(inTab(store, def.board))
     .as("ranked");
   const position = store
     .select({ position: ranked.position })
@@ -360,4 +343,26 @@ export async function finishQuery(
         ),
       ),
   ]);
+}
+
+// 入力された SQL は D1 に渡さず、投稿と観測値だけを独立した SQLite に渡す。
+export async function publicationSnapshot(db: D1Database) {
+  const store = drizzle(db);
+  const [posts, history] = await store.batch([
+    store.all(sql`SELECT p.id,p.account,p.external_key,p.post_id,p.published,p.text,p.url,p.status,
+    (SELECT s.metrics FROM social_samples s WHERE s.id=p.id AND s.metrics IS NOT NULL ORDER BY s.at DESC LIMIT 1) metrics
+    FROM social_posts p WHERE p.published IS NOT NULL LIMIT 5001`),
+    store
+      .select({
+        id: samples.id,
+        at: samples.at,
+        metrics: sql<string | null>`${samples.metrics}`,
+      })
+      .from(samples)
+      .where(gte(samples.at, Date.now() - 30 * 86400000))
+      .limit(30001),
+  ]);
+  if (posts.length > 5000 || history.length > 30000)
+    throw Error("投稿実績の読み込み上限を超えました。");
+  return { posts, samples: history };
 }

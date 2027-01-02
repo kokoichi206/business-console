@@ -1,7 +1,9 @@
+import { ChartError } from "./chartSql.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
   definition,
+  type Definition,
   querySpec,
   tags,
   cardFilter,
@@ -26,7 +28,6 @@ bi.get("/cards", async (c) =>
   c.json(
     await boardPage(c.env.DB, {
       board: "",
-      tags: [],
       include: true,
       offset: 0,
     }),
@@ -74,15 +75,33 @@ bi.post("/delete", async (c) => {
     (await deleteQuery(c.env.DB, body.data.id, body.data.revision)) ? 204 : 409,
   );
 });
+async function evaluate(
+  db: Bindings["DB"],
+  d: Definition,
+  reader: () => ReturnType<typeof warehouse>,
+) {
+  if ("sql" in d) {
+    if (d.source === "d1") {
+      const { publicationQuery } = await import("./publicationSql.ts");
+      return publicationQuery(db, d.sql);
+    }
+    return (await reader())(d.sql);
+  }
+  return (await reader())(querySpec(d));
+}
+function connect(env: Bindings) {
+  if (!env.BI_READER) throw new ChartError("BigQuery が接続されていません。");
+  return warehouse(env.BI_READER);
+}
 bi.post("/preview", async (c) => {
   const input: unknown = await c.req.json();
   const body = definition.safeParse(input);
   if (!body.success) return c.body(null, 400);
-  if (!c.env.BI_READER) return c.body(null, 503);
   try {
-    const preview = await warehouse(c.env.BI_READER);
-    return c.json(await preview(querySpec(body.data)));
-  } catch {
+    return c.json(await evaluate(c.env.DB, body.data, () => connect(c.env)));
+  } catch (error) {
+    if (error instanceof ChartError)
+      return c.json({ message: error.message }, 422);
     return c.body(null, 502);
   }
 });
@@ -97,13 +116,15 @@ async function refresh(
   if (!run) return false;
   let outcome;
   try {
-    outcome = await (await reader())(querySpec(run.spec));
+    outcome = await evaluate(env.DB, run.spec, reader);
   } catch (error) {
     outcome = {
       failure:
-        error instanceof WaitingForExport
-          ? "本日の GA4 出力を待っています。"
-          : "BigQuery の集計に失敗しました。権限や処理上限を確認してください。",
+        error instanceof ChartError
+          ? error.message
+          : error instanceof WaitingForExport
+            ? "本日の GA4 出力を待っています。"
+            : "集計に失敗しました。接続先と処理上限を確認してください。",
     };
   }
   await finishQuery(env.DB, run, outcome);
@@ -113,20 +134,18 @@ bi.post("/run", async (c) => {
   const input: unknown = await c.req.json();
   const body = key.safeParse(input);
   if (!body.success) return c.body(null, 400);
-  const secret = c.env.BI_READER;
-  if (!secret) return c.body(null, 503);
   return c.body(
     null,
     (await refresh(c.env, body.data.id, body.data.revision, () =>
-      warehouse(secret),
+      connect(c.env),
     ))
       ? 204
       : 409,
   );
 });
-export async function scheduleBI(env: Bindings, secret: string) {
+export async function scheduleBI(env: Bindings) {
   let client: ReturnType<typeof warehouse> | undefined;
-  const reader = () => (client ??= warehouse(secret));
+  const reader = () => (client ??= connect(env));
   const due = await dueQueries(env.DB, Date.now());
   for (let i = 0; i < due.length; i += 3)
     await Promise.all(

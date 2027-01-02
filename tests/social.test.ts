@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { build } from "esbuild";
+import { workerModules } from "./workerModules.ts";
 import {
   FormData,
   Miniflare,
@@ -29,17 +29,12 @@ void test("公開日時を起点に次の観測を決め、非公開指標の期
     assert.equal(nextRead(0, at), next);
 });
 void test("動画付き予約から公開確認と観測までを分離した権限で実行する", async () => {
-  const bundle = await build({
+  const modules = await workerModules({
     stdin: {
       contents: `import local from "./tests/local.ts";import worker from "./apps/api/index.ts";export default {fetch:(r,e,c)=>new URL(r.url).pathname==="/tick"?worker.scheduled({cron:"3,8,13,18,23,28,33,38,43,48,53,58 * * * *"},e).then(()=>new Response("ok")):local.fetch(r,e,c)}`,
       resolveDir: process.cwd(),
     },
-    bundle: true,
-    format: "esm",
-    write: false,
   });
-  const script = bundle.outputFiles[0]?.text;
-  assert(script);
   const account = "sample",
     user = "123456",
     id = "1234567890123456789",
@@ -68,8 +63,7 @@ void test("動画付き予約から公開確認と観測までを分離した権
     refreshes = 0;
   const mf = new Miniflare(
     convertV4MiniflareOptions({
-      modules: true,
-      script,
+      modules,
       compatibilityDate: "2026-12-01",
       d1Databases: ["DB"],
       bindings: { SOCIAL_KEY: Buffer.alloc(32, 3).toString("base64url") },
@@ -360,6 +354,28 @@ void test("動画付き予約から公開確認と観測までを分離した権
     const result = report.parse(value);
     assert.equal(result.samples[0]?.metrics?.url_link_clicks, 0);
     assert.equal(result.samples[0]?.metrics?.user_profile_clicks, undefined);
+    const preview = await mf.dispatchFetch(origin + "/api/bi/preview", {
+      method: "POST",
+      headers: {
+        Origin: origin,
+        "Cf-Access-Jwt-Assertion": "owner",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        source: "d1",
+        title: "検証",
+        board: "SNS",
+        chart: "bar",
+        frequency: 0,
+        sql: "SELECT p.external_key,p.impression_count + s.url_link_clicks FROM posts p JOIN samples s USING(id)",
+      }),
+    });
+    const chart: unknown = await preview.json();
+    assert.deepEqual(chart, {
+      data: [{ label: "second", value: 25 }],
+      through: null,
+      bytes: 0,
+    });
     const list = await send("posts?account=sample", undefined, "publisher");
     const items: unknown = await list.json();
     assert.equal(

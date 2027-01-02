@@ -61,7 +61,7 @@ export const charts = {
 };
 const word = z.string().trim().min(1).max(60);
 const filter = z.string().trim().max(180);
-export const definition = z
+export const preset = z
   .strictObject({
     board: word,
     title: word,
@@ -137,13 +137,41 @@ export const definition = z
         q.days * { half: 48, hour: 24, day: 1, week: 1 }[q.grain] <= 720)
     );
   }, "指標と集計条件を確認してください。時系列は 720 点以内です。");
+export type Preset = z.infer<typeof preset>;
+export const readSql = z
+  .string()
+  .trim()
+  .max(12000)
+  .transform((s) => s.replace(/;$/, "").trim())
+  .refine(
+    (s) =>
+      /^(SELECT|WITH)\b/i.test(s) &&
+      !/[;\0]/.test(s) &&
+      !/\b(INSERT|UPDATE|DELETE|REPLACE|MERGE|TRUNCATE|CREATE|DROP|ALTER|ATTACH|DETACH|PRAGMA|VACUUM|EXECUTE|CALL|EXPORT|GRANT|REVOKE|EXTERNAL_QUERY|LOAD_EXTENSION)\b/i.test(
+        s,
+      ),
+    "SELECT または WITH で始まる読み取り専用の SQL を 1 文だけ入力してください。",
+  );
+export const sqlDefinition = z.strictObject({
+  source: z.enum(["bigquery", "d1"]),
+  board: word,
+  title: word,
+  chart: preset.shape.chart,
+  frequency: preset.shape.frequency,
+  sql: readSql,
+});
+export type SqlDefinition = z.infer<typeof sqlDefinition>;
+export const definition = z.discriminatedUnion("source", [
+  preset,
+  sqlDefinition,
+]);
 export type Definition = z.infer<typeof definition>;
 export const tags = z
   .array(word.regex(/^[^,、]+$/))
   .transform((values) => [...new Set(values)])
   .refine((values) => values.length <= 20);
 // 「数値」だけはグラフの形とともに集計単位も期間全体に変わる。
-export function querySpec(d: Definition) {
+export function querySpec(d: Preset) {
   return {
     source: d.source,
     measure: d.measure,
@@ -161,6 +189,8 @@ export function querySpec(d: Definition) {
 }
 export type QuerySpec = ReturnType<typeof querySpec>;
 export function sameQuery(a: Definition, b: Definition) {
+  if ("sql" in a || "sql" in b)
+    return "sql" in a && "sql" in b && a.source === b.source && a.sql === b.sql;
   return JSON.stringify(querySpec(a)) === JSON.stringify(querySpec(b));
 }
 export const points = z
@@ -184,7 +214,7 @@ export type Card = z.infer<typeof card>;
 export const pageSize = 8;
 export const cardFilter = z.strictObject({
   board: z.string().max(60),
-  tags: z.array(word).max(32),
+
   include: z.boolean(),
   offset: z.int().nonnegative(),
 });
@@ -193,9 +223,8 @@ export const page = z.object({
   cards: card.array().max(pageSize),
   total: z.int().nonnegative(),
   hasStream: z.boolean(),
-  categories: z.array(z.string()),
+
   tags: z.array(z.string()),
-  autoTags: z.array(z.string()),
 });
 export type BoardPage = z.infer<typeof page>;
 export const versions = card
