@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import {
-  accountInfo,
+  type accountInfo,
   channel,
   publication,
   report,
@@ -11,23 +11,12 @@ import {
 } from "@business-console/contracts/social";
 import { date, History } from "./History.tsx";
 import "./social.css";
-async function request(path: string, body?: object) {
-  const response = await fetch("/api/social/" + path, {
-    redirect: "error",
-    ...(body instanceof FormData
-      ? { method: "POST", body }
-      : body
-        ? {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-          }
-        : {}),
-  });
-  if (!response.ok) throw Error(String(response.status));
-  const raw: unknown = await response.json();
-  return raw;
-}
+import {
+  request,
+  socialPosts,
+  socialReport,
+  socialAccounts,
+} from "./socialApi.ts";
 type Info = z.infer<typeof accountInfo>;
 const status = {
   checking: "公開確認中",
@@ -269,26 +258,8 @@ function Feed({
   useEffect(() => {
     let active = true;
     async function load() {
-      const rows = publication.array().parse(
-        await request(
-          "posts?" +
-            new URLSearchParams({
-              account,
-              offset: String(offset),
-            }).toString(),
-        ),
-      );
-      const next = selected
-        ? report.parse(
-            await request(
-              "detail?" +
-                new URLSearchParams({
-                  account,
-                  external_key: selected,
-                }).toString(),
-            ),
-          )
-        : undefined;
+      const rows = await socialPosts(account, offset);
+      const next = selected ? await socialReport(account, selected) : undefined;
       if (active) {
         setFailed(false);
         setItems(rows);
@@ -517,9 +488,9 @@ export function Social({ settings }: { settings: boolean }) {
   const [revision, bump] = useState(0);
   useEffect(() => {
     let active = true;
-    void request("accounts")
-      .then((raw) => {
-        if (active) setAccounts(accountInfo.array().parse(raw));
+    void socialAccounts()
+      .then((rows) => {
+        if (active) setAccounts(rows);
       })
       .catch(() => {
         if (active) setMessage("連携を取得できませんでした。");
@@ -558,7 +529,10 @@ export function Social({ settings }: { settings: boolean }) {
             <>
               <div className="line">
                 <h2>X の予約と実績</h2>
-                <a href="/connections">連携を管理</a>
+                <div className="line">
+                  <a href="/bi?view=social">X 投稿を比較</a>
+                  <a href="/connections">連携を管理</a>
+                </div>
               </div>
               {current ? (
                 <>

@@ -4,6 +4,12 @@ import {
   type Publication,
   type Sample,
 } from "@business-console/contracts/social";
+export const checkpoints = [1, 3, 6, 12, 24, 48];
+export function clickRate(m: Sample["metrics"] | undefined) {
+  return m?.impression_count && m.url_link_clicks !== undefined
+    ? (100 * m.url_link_clicks) / m.impression_count
+    : null;
+}
 export function date(at: number | null) {
   return at === null
     ? "—"
@@ -24,18 +30,16 @@ export function History({
   const published = post.published;
   const rows =
     all || !published
-      ? samples
-          .toReversed()
-          .map((row) => ({
-            title:
-              published === null
-                ? "—"
-                : Math.floor((row.at - published) / 60000).toLocaleString(
-                    "ja-JP",
-                  ) + " 分",
-            row,
-          }))
-      : [1, 3, 6, 12, 24, 48].map((hours) => ({
+      ? samples.toReversed().map((row) => ({
+          title:
+            published === null
+              ? "—"
+              : Math.floor((row.at - published) / 60000).toLocaleString(
+                  "ja-JP",
+                ) + " 分",
+          row,
+        }))
+      : checkpoints.map((hours) => ({
           title: hours + " 時間",
           row: checkpoint(published, samples, hours),
         }));
@@ -87,12 +91,8 @@ export function History({
           <tbody>
             {rows.map(({ title, row }) => {
               const m = row?.metrics;
-              const ctr =
-                m?.impression_count && m.url_link_clicks !== undefined
-                  ? ((100 * m.url_link_clicks) / m.impression_count).toFixed(
-                      2,
-                    ) + "%"
-                  : "—";
+              const rate = clickRate(m);
+              const ctr = rate === null ? "—" : rate.toFixed(2) + "%";
               return (
                 <tr key={row?.at ?? title}>
                   <th scope="row">{title}</th>

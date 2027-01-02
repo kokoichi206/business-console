@@ -1,4 +1,5 @@
 import { Social } from "./features/social/Social.tsx";
+import { SocialBoard } from "./features/social/SocialBoard.tsx";
 import { BI } from "./BI.tsx";
 import { Videos } from "./features/google/Videos.tsx";
 import { PageComparison } from "./features/sites/PageComparison.tsx";
@@ -94,7 +95,19 @@ function Dashboard() {
       <main id="main">
         {showBI ? (
           <>
-            <BI />
+            <div className="bi">
+              <Choice
+                name="BI の表示"
+                choices={[
+                  ["board", "分析ボード"],
+                  ["social", "X 投稿"],
+                ]}
+                value={query.get("view") === "social" ? "social" : "board"}
+                onChange={(v) => filter("view", v)}
+              />
+            </div>
+            {query.get("view") === "social" ? <SocialBoard /> : <BI />}
+
             <a className="primary" href="/bi?view=imports" onClick={follow}>
               取り込み実績を見る
             </a>
