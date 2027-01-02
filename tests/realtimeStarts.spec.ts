@@ -41,7 +41,8 @@ test("ゲーム画面で 30 分の速報を更新し、失敗したら取得時�
         document.documentElement.getBoundingClientRect().width,
     ),
   ).toBe(true);
-  await page.getByRole("link", { name: "サイト", exact: true }).click();
+  await page.getByRole("link", { name: "分析ボードに戻る" }).click();
+  await page.getByRole("link", { name: "サイトの比較", exact: true }).click();
   await expect(panel).toHaveCount(0);
   await page.clock.fastForward(61000);
   expect(requests).toBe(4);

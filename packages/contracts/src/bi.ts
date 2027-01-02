@@ -138,6 +138,31 @@ export const definition = z
     );
   }, "指標と集計条件を確認してください。時系列は 720 点以内です。");
 export type Definition = z.infer<typeof definition>;
+export const tags = z
+  .array(word.regex(/^[^,、]+$/))
+  .transform((values) => [...new Set(values)])
+  .refine((values) => values.length <= 20);
+// 「数値」だけはグラフの形とともに集計単位も期間全体に変わる。
+export function querySpec(d: Definition) {
+  return {
+    source: d.source,
+    measure: d.measure,
+    group: d.group,
+    grain: d.grain,
+    days: d.days,
+    path: d.path,
+    event: d.event,
+    denominator: d.denominator,
+    country: d.country,
+    channel: d.channel,
+    limit: d.limit,
+    total: d.chart === "number",
+  };
+}
+export type QuerySpec = ReturnType<typeof querySpec>;
+export function sameQuery(a: Definition, b: Definition) {
+  return JSON.stringify(querySpec(a)) === JSON.stringify(querySpec(b));
+}
 export const points = z
   .array(z.object({ label: z.string(), value: z.number().nullable() }))
   .max(720);
@@ -146,6 +171,7 @@ export const card = z.object({
   id: z.string(),
   revision: z.string(),
   definition,
+  tags,
   result: points.nullable(),
   updated: z.number().nullable(),
   attempted: z.number().nullable(),
@@ -154,3 +180,34 @@ export const card = z.object({
   running: z.boolean(),
 });
 export type Card = z.infer<typeof card>;
+
+export const pageSize = 8;
+export const cardFilter = z.strictObject({
+  board: z.string().max(60),
+  tags: z.array(word).max(32),
+  include: z.boolean(),
+  offset: z.int().nonnegative(),
+});
+export type CardFilter = z.infer<typeof cardFilter>;
+export const page = z.object({
+  cards: card.array().max(pageSize),
+  total: z.int().nonnegative(),
+  hasStream: z.boolean(),
+  categories: z.array(z.string()),
+  tags: z.array(z.string()),
+  autoTags: z.array(z.string()),
+});
+export type BoardPage = z.infer<typeof page>;
+export const versions = card
+  .pick({
+    id: true,
+    revision: true,
+    updated: true,
+    attempted: true,
+    running: true,
+    failure: true,
+  })
+  .array()
+  .min(1)
+  .max(pageSize);
+export type Versions = z.infer<typeof versions>;

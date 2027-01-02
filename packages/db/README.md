@@ -2,6 +2,10 @@
 
 テーブルは [Drizzle の定義](src/schema.ts)で管理します。[Drizzle Kit](https://orm.drizzle.team/docs/drizzle-kit-generate) が直前のスナップショットとの差分を SQL に変換し、[Wrangler](https://developers.cloudflare.com/d1/reference/migrations/) が環境ごとに未適用の SQL を実行します。Terraform が作成するのはデータベース本体です。
 
+## BI のグラフとタグ
+
+[0010](migrations/0010_bi_tags.sql) はグラフとタグ名の組み合わせを `bi_query_tags` に保存します。複合主キーで同じグラフへの重複登録を防ぎ、逆順の索引でタグ名からグラフを検索します。最後の関連を外したタグは候補から消えます。既存のグラフにはタグがなく、旧 Worker からの登録も引き続き可能です。
+
 ## マイグレーションを追加する
 
 コマンドはリポジトリのルートで実行します。

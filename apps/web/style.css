@@ -230,7 +230,7 @@ input[type="checkbox"] {
   width: 20px;
   height: 20px;
 }
-footer {
+.import-actions {
   position: sticky;
   bottom: 0;
   padding: 14px 0;
@@ -296,7 +296,7 @@ footer {
     margin-top: 24px;
   }
 }
-footer {
+.import-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;

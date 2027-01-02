@@ -157,3 +157,133 @@
 .bi-grid {
   margin-bottom: 24px;
 }
+.bi-library {
+  margin: 18px 0;
+  border-block: 1px solid var(--line);
+}
+.bi-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 16px 0;
+}
+.bi-filters .choice {
+  grid-column: 1/-1;
+}
+.bi-filters button {
+  max-width: 100%;
+  white-space: normal;
+}
+.bi-filters .choice button {
+  flex: 0 1 auto;
+}
+.bi-reports small {
+  font-weight: 600;
+}
+.bi-grid .kpi .bi-number {
+  margin-top: auto;
+}
+.bi-grid .kpi footer {
+  margin-top: 0;
+}
+@media (max-width: 530px) {
+  .bi-filters .choice {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .bi-filters .choice button {
+    padding: 0;
+  }
+  .bi-reports small {
+    width: 100%;
+  }
+  .bi .line p {
+    margin: 0;
+  }
+}
+.bi-tags,
+.bi-actions,
+.bi-reports,
+.bi-card-tags,
+.section-links {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bi-actions button,
+.bi-tags button,
+.bi-card-tags span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  min-height: 34px;
+  padding: 4px 10px;
+  font-size: 0.83rem;
+  color: var(--hint);
+  border-radius: 24px;
+}
+.bi-actions button {
+  border: 0;
+  padding-inline: 6px;
+}
+.bi-tags button[aria-pressed="true"],
+.bi-tags button:hover,
+.bi-card-tags span {
+  background: var(--selected);
+  border-color: var(--action);
+  color: var(--action);
+}
+.bi-card-tags span {
+  min-height: 0;
+  padding: 2px 8px;
+}
+.bi-card-tags {
+  margin-bottom: 12px;
+}
+.bi-reports,
+.section-links {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+  gap: 4px 22px;
+}
+.bi-reports a,
+.section-links a {
+  color: var(--action);
+  font-size: 0.92rem;
+  padding: 6px 0;
+}
+.bi-reports span {
+  margin-left: 5px;
+}
+.section-links {
+  border-top: none;
+  margin-top: 8px;
+}
+.section-links [aria-current],
+.bi-reports a:hover,
+.section-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.bi-labels label {
+  display: block;
+}
+.bi-labels input {
+  margin-top: 4px;
+}
+.bi .line .bi-toggle {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .bi-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bi-actions button {
+    text-align: left;
+  }
+  .bi-reports {
+    gap: 0 14px;
+  }
+}

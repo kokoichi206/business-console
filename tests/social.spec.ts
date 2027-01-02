@@ -85,7 +85,7 @@ test("連携先を選んで投稿の実測と欠測を確認する", async ({ pa
   await expect(
     page.getByText("投稿用 MCP に閲覧と予約・取消を許可"),
   ).toBeVisible();
-  await page.getByRole("link", { name: "SNS・記事" }).click();
+  await page.getByRole("link", { name: "投稿管理" }).click();
   await page.getByRole("button", { name: "実績の履歴" }).click();
   await expect(page.getByText("0.00%")).toBeVisible();
   await page.getByRole("button", { name: "全観測を表示" }).click();
@@ -177,7 +177,7 @@ test("本人がチャンネルを選び日本時間で予約して取り消す",
   await page.getByLabel("キーの有効期限").fill(expires);
   await page.getByRole("button", { name: "連携を保存" }).click();
   await expect(page.getByText("sample · example")).toBeVisible();
-  await page.getByRole("link", { name: "SNS・記事" }).click();
+  await page.getByRole("link", { name: "投稿管理" }).click();
   await page.getByText("新しい予約").click();
   await page.getByLabel("管理キー").fill("test");
   await page.getByLabel("公開日時（日本時間）").fill("2031-05-02T19:30");

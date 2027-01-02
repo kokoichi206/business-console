@@ -64,7 +64,7 @@ test("BI は同一投稿先の実測点と経過時間別のクリック率を�
     });
   });
   await page.goto("/bi");
-  await page.getByRole("button", { name: "X 投稿", exact: true }).click();
+  await page.getByRole("link", { name: "X 投稿", exact: true }).click();
   await expect(page).toHaveURL(/view=social/);
   await expect(page.getByRole("img", { name: /表示回数/ })).toBeVisible();
   await page

@@ -1,7 +1,7 @@
 import { dateKey } from "@business-console/contracts/time";
 import { SignJWT, importPKCS8 } from "jose";
 import { z } from "zod";
-import { points, type Definition } from "@business-console/contracts/bi";
+import { points, type QuerySpec } from "@business-console/contracts/bi";
 import { post } from "./analytics.ts";
 
 export class WaitingForExport extends Error {}
@@ -35,7 +35,7 @@ const measures = {
 };
 export function buildQuery(
   c: Pick<Config, "project" | "property" | "first" | "host">,
-  q: Definition,
+  q: QuerySpec,
   tables: ReadonlySet<string>,
   now = new Date(),
 ) {
@@ -174,10 +174,9 @@ export function buildQuery(
         : "event=@event",
     );
   }
-  const label =
-    q.chart === "number"
-      ? "'期間全体'"
-      : "COALESCE(" + dimension + ",'(not set)')";
+  const label = q.total
+    ? "'期間全体'"
+    : "COALESCE(" + dimension + ",'(not set)')";
   const order =
     q.group === "time" ? "label" : "value DESC,label LIMIT " + q.limit;
   const query =
@@ -247,7 +246,7 @@ export async function warehouse(raw: string) {
   const base =
     "https://bigquery.googleapis.com/bigquery/v2/projects/" + cfg.project;
   async function execute(
-    q: Definition,
+    q: QuerySpec,
     tables: ReadonlySet<string>,
   ): Promise<ReturnType<typeof decode>> {
     const res = await fetch(base + "/queries", {
@@ -295,7 +294,7 @@ export async function warehouse(raw: string) {
     return list.nextPageToken ? exported(list.nextPageToken, tables) : tables;
   }
   let live: Promise<Set<string>> | undefined;
-  return async (q: Definition) =>
+  return async (q: QuerySpec) =>
     execute(
       q,
       q.source === "traffic" || q.source === "html"

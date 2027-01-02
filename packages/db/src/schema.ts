@@ -137,6 +137,19 @@ export const biQueries = sqliteTable("bi_queries", {
   failure: text(),
   lease: text(),
 });
+export const biQueryTags = sqliteTable(
+  "bi_query_tags",
+  {
+    queryId: text()
+      .notNull()
+      .references(() => biQueries.id, { onDelete: "cascade" }),
+    tag: text().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.queryId, t.tag] }),
+    index("bi_tag_queries").on(t.tag, t.queryId),
+  ],
+);
 export const biRuns = sqliteTable("bi_runs", {
   id: text().primaryKey(),
   queryId: text()

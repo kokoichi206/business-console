@@ -112,11 +112,17 @@ test("タブ切り替えと履歴移動で文書と公開記録を再取得し�
   await page.goto("/");
   await expect(page.locator(".loading")).toHaveCount(0);
   const nav = page.getByRole("navigation");
-  for (const name of ["SNS・記事", "動画", "ゲーム", "取り込み", "BI"]) {
+  await expect(nav.getByRole("link")).toHaveText(["BI", "投稿管理", "設定"]);
+  for (const name of ["投稿管理", "設定"]) {
     const link = nav.getByRole("link", { name });
     await link.click();
     await expect(link).toHaveAttribute("aria-current", "page");
   }
+  await page.getByRole("link", { name: "CSV 取り込み" }).click();
+  await expect(
+    page.getByRole("heading", { name: "CSV の取り込み" }),
+  ).toBeVisible();
+  await nav.getByText("BI").click();
   await page.goBack();
   await expect(page).toHaveURL(/\/import$/);
   await page.goForward();
@@ -459,9 +465,16 @@ test("接続先を分けて日別値と通貨と更新失敗を狭い画面に�
     route.fulfill({ json: { configured: true, accounts } }),
   );
   await page.goto("/connections");
-  await expect(page.getByRole("alert")).toContainText("前回");
+  await expect(page.getByRole("link", { name: "日別実績を見る" })).toHaveCount(
+    2,
+  );
+  await expect(page.getByRole("table")).toHaveCount(0);
+  await page.getByRole("link", { name: "日別実績を見る" }).first().click();
+  await expect(page.getByText("接続の管理")).toHaveCount(0);
   await expect(page.getByRole("article").first()).toContainText("12,345");
-  await expect(page.getByRole("article").last()).toContainText("JPY");
+  await page.getByRole("link", { name: "分析ボードに戻る" }).click();
+  await page.getByRole("link", { name: "広告収益" }).click();
+  await expect(page.getByRole("article")).toContainText("JPY");
   await expect(
     page.getByRole("cell", { name: "12.345", exact: true }),
   ).toBeVisible();
