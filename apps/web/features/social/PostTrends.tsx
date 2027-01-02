@@ -6,7 +6,7 @@ import {
   type Publication,
 } from "@business-console/contracts/social";
 import { Choice } from "../../components/Choice.tsx";
-import { checkpoints, clickRate, date } from "./History.tsx";
+import { checkpointNote, checkpoints, clickRate, date } from "./History.tsx";
 import "../../bi.css";
 import "./postTrends.css";
 
@@ -38,6 +38,15 @@ function measure(row: Sample | undefined, metric: Metric) {
   return metric === "ctr"
     ? clickRate(row?.metrics)
     : (row?.metrics?.[metric] ?? null);
+}
+function missingReason(row: Sample | undefined, metric: Metric) {
+  if (!row?.metrics) return null;
+  if (metric !== "ctr") return "指標未取得";
+  const { impression_count: views, url_link_clicks: clicks } = row.metrics;
+  if (views === 0) return "表示 0 回";
+  if (views === undefined)
+    return clicks === undefined ? "両方未取得" : "表示数未取得";
+  return "クリック数未取得";
 }
 function format(value: number | null, metric: Metric) {
   return value === null
@@ -336,19 +345,22 @@ export function PostTrends({ reports }: { reports: Series[] | undefined }) {
             </thead>
             <tbody>
               {checkpoints.map((h) => {
-                const values = reports.map((r) =>
-                  measure(
-                    r.post.published === null
+                const cells = reports.map(({ post, samples }) => {
+                  const row =
+                    post.published === null
                       ? undefined
-                      : checkpoint(r.post.published, r.samples, h),
-                    metric,
-                  ),
-                );
-                const max = Math.max(...values.map((v) => v ?? 0));
+                      : checkpoint(post.published, samples, h);
+                  const value = measure(row, metric);
+                  return {
+                    value,
+                    reason: value === null ? missingReason(row, metric) : null,
+                  };
+                });
+                const max = Math.max(...cells.map(({ value }) => value ?? 0));
                 return (
                   <tr key={h}>
                     <th scope="row">{h} 時間</th>
-                    {values.map((v, i) => (
+                    {cells.map(({ value: v, reason }, i) => (
                       <td key={i}>
                         {v !== null && max > 0 && (
                           <span
@@ -360,6 +372,7 @@ export function PostTrends({ reports }: { reports: Series[] | undefined }) {
                           />
                         )}
                         <b>{format(v, metric)}</b>
+                        {reason && <small>{reason}</small>}
                       </td>
                     ))}
                   </tr>
@@ -369,9 +382,8 @@ export function PostTrends({ reports }: { reports: Series[] | undefined }) {
           </table>
         </div>
         <p>
-          各時点から 5 分以内（48 時間は 30
-          分以内）の最初の実測値です。棒の長さは行内の最大値を基準にしています。未取得は
-          — で表示します。
+          {checkpointNote}
+          「—」だけの欄には対象の観測がありません。後から取得できた値は折れ線で確認できます。棒の長さは行内の最大値を基準にしています。
         </p>
       </article>
     </div>

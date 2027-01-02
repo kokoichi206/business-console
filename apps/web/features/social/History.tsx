@@ -5,6 +5,8 @@ import {
   type Sample,
 } from "@business-console/contracts/social";
 export const checkpoints = [1, 3, 6, 12, 24, 48];
+export const checkpointNote =
+  "投稿ごとに全指標で同じ観測時刻を使います。各時点から 5 分以内（48 時間は 30 分以内）に最初に取得できた記録が対象です。";
 export function clickRate(m: Sample["metrics"] | undefined) {
   return m?.impression_count && m.url_link_clicks !== undefined
     ? (100 * m.url_link_clicks) / m.impression_count
@@ -55,9 +57,7 @@ export function History({
       </div>
       <p>
         時刻は日本時間です。未取得は「—」で表示します。
-        {!all &&
-          published !== null &&
-          "公開後 24 時間までの各定点から 5 分以内、48 時間の定点から 30 分以内の最初の実測値です。"}
+        {!all && published !== null && checkpointNote}
       </p>
       <div
         className="google-scroll"
