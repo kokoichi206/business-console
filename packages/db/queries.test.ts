@@ -740,3 +740,25 @@ void test("BI の休止中は自動実行と再試行を止め、手動更新だ
   assert.equal(await due(day.id, "23:51"), false);
   assert.equal((await repo.biHistory(store, day.id)).length, 1);
 });
+
+void test("手動履歴を本人の比較に返し転送済み行だけを次の同期から除く", async () => {
+  await db
+    .prepare(
+      "INSERT INTO social_accounts(account,name,organization,channel,user,credential,expires) VALUES('demo','sample','org','ch','1','fake','2028-01-01')",
+    )
+    .run();
+  await db
+    .prepare(
+      "INSERT INTO social_manual(account,post_id,published,at,source,resolution,valuesJson,imported) VALUES('demo','123',1,2,'x_public','minute','{}',3)",
+    )
+    .run();
+  assert.equal((await repo.manualHistory(db, "demo")).length, 1);
+  assert.deepEqual(await repo.manualHistory(db, "other"), []);
+  assert.equal((await repo.socialUsage(db, 0))?.used, 0);
+  const pending = await repo.pendingHistory(db, "manual");
+  assert.equal(pending.length, 1);
+  await repo.markHistory(db, "manual", pending);
+  assert.deepEqual(await repo.pendingHistory(db, "manual"), []);
+  assert.deepEqual(await repo.pendingHistory(db, "api"), []);
+  assert.deepEqual(await repo.dueSocial(db, 10), []);
+});

@@ -209,6 +209,29 @@ export const socialSamples = sqliteTable(
     at: integer().notNull(),
     metrics: text({ mode: "json" }),
     error: text(),
+    exported: integer(),
   },
   (t) => [primaryKey({ columns: [t.id, t.at] })],
+);
+export const manualObservations = sqliteTable(
+  "social_manual",
+  {
+    account: text()
+      .notNull()
+      .references(() => socialAccounts.account),
+    post_id: text().notNull(),
+    title: text(),
+    published: integer().notNull(),
+    at: integer().notNull(),
+    source: text().notNull(),
+    resolution: text().notNull(),
+    valuesJson: text().notNull(),
+    imported: integer().notNull(),
+    exported: integer(),
+  },
+  (t) => [
+    primaryKey({
+      columns: [t.account, t.post_id, t.at, t.source, t.resolution],
+    }),
+  ],
 );

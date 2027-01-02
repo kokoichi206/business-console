@@ -50,6 +50,13 @@
       "when": 1798872745909,
       "tag": "0010_bi_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798888183351,
+      "tag": "0011_social_manual",
+      "breakpoints": true
     }
   ]
 }
