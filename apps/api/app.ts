@@ -102,7 +102,7 @@ export function createApp(
   app.use("/api/google/*", bodyLimit({ maxSize: 1024 }), async (c, next) =>
     c.req.method === "POST" ? writes(c, next) : next(),
   );
-  app.use("/api/bi/*", bodyLimit({ maxSize: 65536 }), async (c, next) =>
+  app.use("/api/bi/*", bodyLimit({ maxSize: 262144 }), async (c, next) =>
     c.req.method === "POST" ? writes(c, next) : next(),
   );
   app.use("/api/social/*", async (c, next) => {

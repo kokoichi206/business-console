@@ -1,9 +1,12 @@
+import { alignSeries } from "./timeline.ts";
 import { ChartError } from "./chartSql.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
   definition,
   type Definition,
+  type Points,
+  type SeriesItem,
   querySpec,
   tags,
   cardFilter,
@@ -80,15 +83,54 @@ bi.post("/delete", async (c) => {
     (await deleteQuery(c.env.DB, body.data.id, body.data.revision)) ? 204 : 409,
   );
 });
+function namedResult<T>(item: SeriesItem, get: () => T) {
+  try {
+    return get();
+  } catch (error) {
+    if (error instanceof ChartError)
+      throw new ChartError(item.name + "　" + error.message);
+    throw error;
+  }
+}
 async function evaluate(
   db: Bindings["DB"],
   d: Definition,
   reader: () => ReturnType<typeof warehouse>,
 ) {
+  if (d.source === "series") {
+    const results: Points[] = [];
+    let bytes = 0;
+    if (d.series.some((s) => s.source === "d1")) {
+      const { withPublications } = await import("./publicationSql.ts");
+      await withPublications(db, (query) => {
+        d.series.forEach((item, i) => {
+          if (item.source === "d1")
+            results[i] = namedResult(item, () => query(item.sql));
+        });
+      });
+    }
+    let execute: Awaited<ReturnType<typeof warehouse>> | undefined;
+    for (const [i, item] of d.series.entries()) {
+      if (item.source !== "bigquery") continue;
+      execute ??= await reader();
+      const result = await execute(item.sql).catch((error: unknown) => {
+        if (error instanceof ChartError)
+          throw new ChartError(item.name + "　" + error.message);
+        throw error;
+      });
+      results[i] = result.data;
+      bytes += result.bytes;
+    }
+    return { data: alignSeries(d, results), bytes, through: null };
+  }
   if ("sql" in d) {
     if (d.source === "d1") {
-      const { publicationQuery } = await import("./publicationSql.ts");
-      return publicationQuery(db, d.sql);
+      const { withPublications } = await import("./publicationSql.ts");
+      return {
+        data: await withPublications(db, (query) => query(d.sql)),
+        through: null,
+        bytes: 0,
+      };
     }
     return (await reader())(d.sql);
   }

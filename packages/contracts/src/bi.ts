@@ -161,7 +161,37 @@ export const sqlDefinition = z.strictObject({
   sql: readSql,
 });
 export type SqlDefinition = z.infer<typeof sqlDefinition>;
+export const intervals = {
+  1: "1 分",
+  5: "5 分",
+  30: "30 分",
+  60: "1 時間",
+  1440: "1 日",
+};
+export const seriesItem = sqlDefinition
+  .pick({ source: true, sql: true })
+  .extend({
+    name: word,
+    axis: z.enum(["left", "right"]),
+  });
+export type SeriesItem = z.infer<typeof seriesItem>;
+export const seriesDefinition = sqlDefinition
+  .pick({ board: true, title: true, frequency: true })
+  .extend({
+    source: z.literal("series"),
+    chart: z.literal("line"),
+    interval: z.literal([1, 5, 30, 60, 1440]),
+    series: z
+      .array(seriesItem)
+      .min(2)
+      .max(4)
+      .refine(
+        (items) => new Set(items.map((s) => s.name)).size === items.length,
+      ),
+  });
+export type SeriesDefinition = z.infer<typeof seriesDefinition>;
 export const definition = z.discriminatedUnion("source", [
+  seriesDefinition,
   preset,
   sqlDefinition,
 ]);
@@ -189,6 +219,17 @@ export function querySpec(d: Preset) {
 }
 export type QuerySpec = ReturnType<typeof querySpec>;
 export function sameQuery(a: Definition, b: Definition) {
+  if (a.source === "series" || b.source === "series")
+    return (
+      a.source === "series" &&
+      b.source === "series" &&
+      a.interval === b.interval &&
+      a.series.length === b.series.length &&
+      a.series.every(
+        (s, i) =>
+          s.source === b.series[i]?.source && s.sql === b.series[i]?.sql,
+      )
+    );
   if ("sql" in a || "sql" in b)
     return "sql" in a && "sql" in b && a.source === b.source && a.sql === b.sql;
   return JSON.stringify(querySpec(a)) === JSON.stringify(querySpec(b));
@@ -197,12 +238,25 @@ export const points = z
   .array(z.object({ label: z.string(), value: z.number().nullable() }))
   .max(720);
 export type Points = z.infer<typeof points>;
+export const timeline = z.object({
+  rows: z
+    .array(
+      z.object({
+        label: z.string(),
+        values: z.array(z.number().nullable()).min(2).max(4),
+      }),
+    )
+    .max(720),
+});
+export type Timeline = z.infer<typeof timeline>;
+export const chartResult = z.union([points, timeline]);
+export type ChartResult = z.infer<typeof chartResult>;
 export const card = z.object({
   id: z.string(),
   revision: z.string(),
   definition,
   tags,
-  result: points.nullable(),
+  result: chartResult.nullable(),
   updated: z.number().nullable(),
   attempted: z.number().nullable(),
   failure: z.string().nullable(),

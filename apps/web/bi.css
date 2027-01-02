@@ -390,3 +390,164 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.bi-tabs button.bi-cross-tab {
+  margin-inline-start: 6px;
+  position: relative;
+}
+.bi-cross-tab::before {
+  content: "";
+  position: absolute;
+  height: 18px;
+  top: 12px;
+  left: -12px;
+  border-left: 1px solid var(--line);
+}
+.bi article.bi-comparison {
+  grid-column: 1 / -1;
+}
+.bi-series-heading,
+.bi-series-list,
+.bi-inspect {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.bi-series-heading {
+  margin-top: 18px;
+  justify-content: space-between;
+}
+.bi-series-heading label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  white-space: nowrap;
+}
+.bi-series-heading select {
+  width: auto;
+  margin: 0;
+}
+.bi-series-heading button,
+.bi-series-list button,
+.bi-remove-series {
+  font-size: 0.86rem;
+  min-height: 38px;
+  padding: 6px 10px;
+}
+.bi-series-heading button {
+  color: var(--action);
+}
+.bi-series-list {
+  gap: 6px;
+  padding-block: 8px 14px;
+}
+.bi-series-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bi-series-list button[aria-pressed="true"] {
+  border-color: var(--action);
+  background: var(--selected);
+}
+.bi-series-fields {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 30%) 85px;
+}
+.bi-series-fields label {
+  min-width: 0;
+}
+.bi-color-0 {
+  color: light-dark(#007566, #60e4c3);
+}
+.bi-color-1 {
+  color: light-dark(#995000, #ffb562);
+}
+.bi-color-2 {
+  color: light-dark(#435fc7, #94afff);
+}
+.bi-color-3 {
+  color: light-dark(#942970, #f99cd7);
+}
+.bi-series-list i,
+.bi-legend i {
+  width: 10px;
+  height: 10px;
+  background: currentColor;
+  border-radius: 50%;
+  flex: none;
+}
+.bi-series-plot {
+  width: 100%;
+  min-width: 0;
+}
+.bi-series-plot svg {
+  display: block;
+  max-width: 850px;
+  margin: 8px auto;
+  cursor: crosshair;
+}
+.bi-series-plot text {
+  font-size: 15px;
+}
+.bi-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 6px 20px;
+  font-size: 0.87rem;
+}
+.bi-legend div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border-bottom: 1px solid var(--line);
+  padding: 7px 0;
+}
+.bi-legend b {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.bi-inspect {
+  max-width: 850px;
+  margin: 0 auto;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+.bi .bi-inspect input {
+  flex: 1;
+  width: 100%;
+  min-width: 85px;
+  margin: 0;
+  padding: 0;
+  min-height: 28px;
+  accent-color: var(--action);
+  cursor: pointer;
+}
+.bi-series-plot .bi-scroll th:first-child {
+  white-space: nowrap;
+}
+.bi-series-plot .bi-scroll th:not(:first-child) {
+  text-align: right;
+  min-width: 5rem;
+}
+@media (max-width: 520px) {
+  .bi-series-fields {
+    grid-template-columns: minmax(0, 1fr) 90px;
+  }
+  .bi-series-fields label:first-child {
+    grid-column: span 2;
+  }
+  .bi-series-plot text {
+    font-size: 19px;
+  }
+  .bi-series-heading button {
+    width: 100%;
+  }
+  .bi-modes button {
+    font-size: 0.82rem;
+  }
+}

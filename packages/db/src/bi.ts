@@ -6,10 +6,10 @@ import {
   type BoardPage,
   type CardFilter,
   type Versions,
-  points,
+  chartResult,
   type Card,
   type Definition,
-  type Points,
+  type ChartResult,
 } from "@business-console/contracts/bi";
 import type { D1Database } from "@cloudflare/workers-types";
 import { drizzle } from "drizzle-orm/d1";
@@ -73,7 +73,7 @@ function parseCard({
     ...row,
     tags: tagNames.parse(JSON.parse(tags)),
     definition: definition.parse(JSON.parse(spec)),
-    result: result === null ? null : points.parse(JSON.parse(result)),
+    result: result === null ? null : chartResult.parse(JSON.parse(result)),
     running: !!lease && Number(row.attempted) > Date.now() - timeout,
   };
 }
@@ -308,12 +308,17 @@ export async function finishQuery(
   run: { id: string; lease: string; started: number },
   outcome:
     | { failure: string }
-    | { data: Points; through: string | null; bytes: number },
+    | { data: ChartResult; through: string | null; bytes: number },
 ) {
   const store = drizzle(db),
     finished = Date.now();
   const failure = "failure" in outcome ? outcome.failure : null;
-  const count = "data" in outcome ? outcome.data.length : null;
+  const count =
+    "data" in outcome
+      ? Array.isArray(outcome.data)
+        ? outcome.data.length
+        : outcome.data.rows.length
+      : null;
   const bytes = "bytes" in outcome ? outcome.bytes : null;
   const success =
     "data" in outcome

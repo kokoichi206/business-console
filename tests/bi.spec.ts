@@ -363,6 +363,32 @@ test("入力 SQL は公開前に書き込みと複文を拒否し D1 の許可�
       "INSERT INTO demo VALUES (1)",
     ]) {
       const def = { ...q, source, sql };
+      const multi = {
+        title: q.title,
+        board: q.board,
+        source: "series",
+        chart: "line",
+        interval: 60,
+        frequency: 0,
+        series: [
+          {
+            source: "d1",
+            axis: "left",
+            name: "正常",
+            sql: "SELECT '2027-01-01', 2",
+          },
+          { source, axis: "right", name: "拒否", sql },
+        ],
+      };
+      expect((await send(multi)).status()).toBe(400);
+      expect(
+        (
+          await request.post("/api/bi/save", {
+            headers: owner,
+            data: { definition: multi },
+          })
+        ).status(),
+      ).toBe(400);
       expect((await send(def)).status()).toBe(400);
       expect(
         (
@@ -456,6 +482,89 @@ test("SQL をプレビューして D1 のグラフを保存し再表示しても
   } finally {
     expect(
       (await request.post("/api/bi/delete", { headers, data })).status(),
+    ).toBe(204);
+  }
+});
+
+test("プロダクトと SNS に時刻を揃えたグラフを置き、軸の変更と閲覧で再実行しない", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const calls: string[] = [];
+  page.on("request", (r) => {
+    if (/\/(preview|run)$/.test(r.url())) calls.push(new URL(r.url()).pathname);
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/bi");
+  await button("アプリ").click();
+  await button("＋ グラフを追加").click();
+  await button("複数系列").click();
+  await button("X・GA4・Cloudflare の例を挿入").click();
+  await expect(page.getByText(/BigQuery 2 本/)).toBeVisible();
+  await button("Cloudflare HTML 配信").click();
+  page.on("dialog", (d) => d.accept());
+  await button("この系列を外す").click();
+  await button("X 表示増分").click();
+  const sql = page.getByLabel("SQL", { exact: true });
+  await sql.fill(
+    "SELECT '2027-01-01 10:00', 0 UNION ALL SELECT '2027-01-01 12:00', 12",
+  );
+  await button("GA4 プレイ開始").click();
+  await page.getByRole("combobox", { name: "データソース" }).selectOption("d1");
+  await sql.fill("DELETE FROM posts");
+  await expect(button("全系列を実行")).toBeDisabled();
+  await sql.fill("SELECT '2027-01-01T03:00:00Z', 3");
+  await button("全系列を実行").click();
+  await expect(page.getByText("プレビュー · 3 件")).toBeVisible();
+  await page.getByText("集計値を見る").click();
+  await expect(page.locator("tbody tr").nth(0).locator("td")).toHaveText([
+    "0",
+    "—",
+  ]);
+  await expect(page.locator("tbody tr").nth(1).locator("td")).toHaveText([
+    "—",
+    "—",
+  ]);
+  await expect(page.locator("tbody tr").nth(2).locator("td")).toHaveText([
+    "12",
+    "3",
+  ]);
+  await page.setViewportSize({ width: 320, height: 940 });
+  expect(
+    await page.evaluate(() => document.body.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  await page.getByLabel("グラフ名").fill("観測テスト");
+  await button("SNS").click();
+  const save = page.waitForResponse("**/api/bi/save");
+  await button("保存して実行").click();
+  const saved: unknown = await (await save).json();
+  let key = card.pick({ id: true, revision: true }).parse(saved);
+  try {
+    const panel = page.getByRole("article").filter({ hasText: "観測テスト" });
+    await expect(panel.getByRole("img")).toBeVisible();
+    await page.reload();
+    await button("SNS").click();
+    await expect(panel).toContainText("アプリ / SNS");
+    await panel.getByText("更新・編集・履歴").click();
+    await button("編集").click();
+    await page.getByLabel("縦軸").selectOption("right");
+    await page.getByLabel("系列名").fill("表示増分");
+    const edit = page.waitForResponse("**/api/bi/save");
+    await button("保存（再集計なし）").click();
+    const edited: unknown = await (await edit).json();
+    key = card.pick({ id: true, revision: true }).parse(edited);
+    await expect(panel).toContainText("表示増分 右軸");
+    expect(calls).toEqual(["/api/bi/preview", "/api/bi/run"]);
+  } finally {
+    expect(
+      (
+        await request.post("/api/bi/delete", {
+          headers: { Origin: String(baseURL) },
+          data: key,
+        })
+      ).status(),
     ).toBe(204);
   }
 });
