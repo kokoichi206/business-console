@@ -167,7 +167,7 @@ export const definition = z.discriminatedUnion("source", [
 ]);
 export type Definition = z.infer<typeof definition>;
 export const tags = z
-  .array(word.regex(/^[^,、]+$/))
+  .array(word.regex(/^[^,、]+$/).refine((name) => name !== "すべて"))
   .transform((values) => [...new Set(values)])
   .refine((values) => values.length <= 20);
 // 「数値」だけはグラフの形とともに集計単位も期間全体に変わる。
@@ -214,7 +214,6 @@ export type Card = z.infer<typeof card>;
 export const pageSize = 8;
 export const cardFilter = z.strictObject({
   board: z.string().max(60),
-
   include: z.boolean(),
   offset: z.int().nonnegative(),
 });
@@ -223,7 +222,6 @@ export const page = z.object({
   cards: card.array().max(pageSize),
   total: z.int().nonnegative(),
   hasStream: z.boolean(),
-
   tags: z.array(z.string()),
 });
 export type BoardPage = z.infer<typeof page>;

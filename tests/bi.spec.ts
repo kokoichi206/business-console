@@ -173,11 +173,13 @@ test("再集計せずに 2 つのタブにグラフを置き詳細と再読み�
     const raw: unknown = await (await request.get("/api/bi/cards")).json();
     return boardPage.parse(raw).cards;
   };
-  const invalid = await request.post("/api/bi/save", {
-    headers,
-    data: { definition, tags: ["不正、区切り"] },
-  });
-  expect(invalid.status()).toBe(400);
+  for (const tag of ["不正、区切り", "すべて", definition.board]) {
+    const invalid = await request.post("/api/bi/save", {
+      headers,
+      data: { definition, tags: [tag] },
+    });
+    expect(invalid.status()).toBe(400);
+  }
   const created = await request.post("/api/bi/save", {
     headers,
     data: { definition },

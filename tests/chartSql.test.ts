@@ -55,6 +55,7 @@ void test("BigQuery では検査した SELECT と処理上限をそのまま実�
     useLegacySql: false,
     maximumBytesBilled: "536870912",
   };
+  let type: string;
   const probe = t.mock.method(
     globalThis,
     "fetch",
@@ -64,7 +65,9 @@ void test("BigQuery では検査した SELECT と処理上限をそのまま実�
         assert.partialDeepStrictEqual(body, {
           configuration: { dryRun: true, query },
         });
-        return Response.json({ statistics: { query: checked } });
+        return Response.json({
+          statistics: { query: { ...checked, schema: { fields: [{ type }] } } },
+        });
       }
       assert.match(url, /\/queries$/);
       assert.partialDeepStrictEqual(body, query);
@@ -76,7 +79,9 @@ void test("BigQuery では検査した SELECT と処理上限をそのまま実�
       });
     },
   );
-  const { data } = await bigQueryChart(cfg, "token", "SELECT 42;");
-  assert.deepEqual(data, [{ label: "合計", value: 42 }]);
-  assert.equal(probe.mock.callCount(), 2);
+  for (type of ["INTEGER", "INT64", "FLOAT", "FLOAT64"]) {
+    const { data } = await bigQueryChart(cfg, "token", "SELECT 42;");
+    assert.deepEqual(data, [{ label: "合計", value: 42 }]);
+  }
+  assert.equal(probe.mock.callCount(), 8);
 });

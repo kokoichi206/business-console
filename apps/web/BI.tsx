@@ -686,7 +686,7 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
                 </div>
                 {!parsedTags.success && (
                   <p role="alert">
-                    カンマを含めず、20 件以内で指定してください。
+                    「すべて」とカンマは使えません。タブは 20 件までです。
                   </p>
                 )}
               </div>

@@ -56,6 +56,11 @@ bi.post("/save", async (c) => {
       tags: tags.optional(),
       previous: key.optional(),
     })
+    .refine(
+      ({ definition, tags: extra = [] }) =>
+        !extra.includes(definition.board) &&
+        tags.safeParse([definition.board, ...extra]).success,
+    )
     .safeParse(input);
   if (!body.success) return c.body(null, 400);
   const saved = await saveQuery(

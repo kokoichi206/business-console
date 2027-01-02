@@ -428,7 +428,15 @@ export async function bigQueryChart(
     schema.fields
       .slice(-1)
       .some(
-        (f) => !["FLOAT", "INTEGER", "NUMERIC", "BIGNUMERIC"].includes(f.type),
+        (f) =>
+          ![
+            "FLOAT",
+            "FLOAT64",
+            "INTEGER",
+            "INT64",
+            "NUMERIC",
+            "BIGNUMERIC",
+          ].includes(f.type),
       )
   )
     throw new ChartError("最後の列には数値を指定してください。");
