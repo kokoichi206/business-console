@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { definition, querySpec } from "@business-console/contracts/bi";
+import { preset, querySpec } from "@business-console/contracts/bi";
 import { buildQuery, WaitingForExport } from "../apps/api/warehouse.ts";
 const cfg = {
   host: "example.org",
@@ -8,7 +8,7 @@ const cfg = {
   property: "123",
   first: "2026-01-01",
 };
-const saved = definition.parse({
+const saved = preset.parse({
   source: "stream",
   board: "テスト",
   title: "人数",
@@ -39,5 +39,5 @@ void test("日本時間の日付で単一の出力を選び前日分を混ぜな
   const daily = buildQuery(cfg, q, tables, now).query;
   assert.match(daily, /events_20260202/);
   assert.doesNotMatch(daily, /intraday/);
-  assert.equal(definition.safeParse({ ...saved, days: 2 }).success, false);
+  assert.equal(preset.safeParse({ ...saved, days: 2 }).success, false);
 });

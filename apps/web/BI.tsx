@@ -9,7 +9,10 @@ import {
   type BoardPage,
   type CardFilter,
   sameQuery,
+  preset,
   tags,
+  type Preset,
+  type SqlDefinition,
   definition,
   points,
   sources,
@@ -20,7 +23,7 @@ import {
   type Definition,
   type Points,
 } from "@business-console/contracts/bi";
-import { Choice } from "./components/Choice.tsx";
+import { SqlInput } from "./features/bi/SqlInput.tsx";
 import {
   Library,
   readFilter,
@@ -28,7 +31,7 @@ import {
   type LibraryControls,
 } from "./features/bi/Library.tsx";
 
-const initial: Definition = {
+const initial: Preset = {
   board: "分析",
   title: "",
   source: "events",
@@ -37,7 +40,7 @@ const initial: Definition = {
   group: "time",
   grain: "day",
   days: 14,
-  frequency: 1440,
+  frequency: 0,
   event: "",
   denominator: "",
   path: "",
@@ -66,6 +69,10 @@ async function request(path: string, data?: unknown, signal?: AbortSignal) {
           body: JSON.stringify(data),
         }),
   });
+  if (res.status === 422) {
+    const error: unknown = await res.json();
+    throw Error(z.object({ message: z.string() }).parse(error).message);
+  }
   if (!res.ok)
     throw Error(
       res.status === 409
@@ -77,8 +84,7 @@ async function request(path: string, data?: unknown, signal?: AbortSignal) {
   return value;
 }
 async function load(filter: CardFilter, signal: AbortSignal) {
-  const first =
-    !filter.board && !filter.tags.length && filter.include && !filter.offset;
+  const first = !filter.board && filter.include && !filter.offset;
   return page.parse(await request("cards", first ? undefined : filter, signal));
 }
 function date(t: number) {
@@ -103,6 +109,10 @@ export function Plot({
   const first = rows[0],
     last = rows.at(-1);
   if (!first || !last) return <p>該当データなし</p>;
+  if (chart === "number" && rows.length > 1)
+    return (
+      <p>数値の表示には 1 行だけ返すか、表やグラフに切り替えてください。</p>
+    );
   if (chart === "number")
     return <strong className="bi-number">{format(first.value)}</strong>;
   const table = (
@@ -120,7 +130,13 @@ export function Plot({
     </div>
   );
   if (chart === "table") return table;
-  const peak = Math.max(...rows.map((r) => r.value ?? 0));
+  const values = rows.map((r) => r.value ?? 0);
+  const peak = Math.max(0, ...values);
+  const low = Math.min(0, ...values);
+  const range = peak - low;
+  const proportion = (value: number) => (value - low) / (range || 1);
+  const axisLabel = (label: string) =>
+    label.replace(/^\d{4}-/, "").slice(0, 18);
   if (chart === "bar")
     return (
       <div className="bi-scroll">
@@ -129,7 +145,8 @@ export function Plot({
             <span title={label}>{label}</span>
             <svg height="10" width="100%">
               <rect
-                width={(100 * (value ?? 0)) / (peak || 1) + "%"}
+                x={100 * proportion(Math.min(0, value ?? 0)) + "%"}
+                width={(100 * Math.abs(value ?? 0)) / (range || 1) + "%"}
                 height="10"
                 rx="3"
                 fill="var(--action)"
@@ -142,16 +159,16 @@ export function Plot({
     );
   const x = (i: number) =>
     rows.length === 1 ? 218 : 60 + (356 * i) / (rows.length - 1);
-  const y = (v: number) => 155 - (135 * v) / (peak || 1);
+  const y = (v: number) => 155 - 135 * proportion(v);
   return (
     <>
       <svg viewBox="0 0 430 190" role="img" aria-label="時系列の推移">
         {[0, 0.5, 1].map((r) => (
           <g key={r}>
-            <text x="52" y={y(r * peak) + 4} textAnchor="end">
-              {peak || !r
+            <text x="52" y={y(low + r * range) + 4} textAnchor="end">
+              {range || !r
                 ? Intl.NumberFormat("ja", { notation: "compact" }).format(
-                    r * peak,
+                    low + r * range,
                   )
                 : ""}
             </text>
@@ -190,11 +207,11 @@ export function Plot({
             ),
         )}
         <text x="60" y="182">
-          {first.label.slice(5)}
+          {axisLabel(first.label)}
         </text>
         {rows.length > 1 && (
           <text x="416" y="182" textAnchor="end">
-            {last.label.slice(5)}
+            {axisLabel(last.label)}
           </text>
         )}
       </svg>
@@ -205,30 +222,30 @@ export function Plot({
     </>
   );
 }
-function Editor({
+function PresetFields({
   draft,
   change,
 }: {
-  draft: Definition;
-  change: (q: Definition) => void;
+  draft: Preset;
+  change: (q: Preset) => void;
 }) {
   const q = draft,
     s = sources[q.source];
   function pick(
-    field: keyof Definition,
+    field: keyof Preset,
     name: string,
     options: Record<string, string>,
   ) {
     return (
       <div>
         <small>{name}</small>
-        <Choice
-          name={name}
-          choices={Object.entries(options)}
+        <select
+          aria-label={name}
           value={String(q[field])}
-          onChange={(v) => {
+          onChange={(e) => {
+            const v = e.target.value;
             if (field === "source") {
-              const source = definition.shape.source.parse(v);
+              const source = preset.shape.source.parse(v);
               change({
                 ...initial,
                 title: q.title,
@@ -237,7 +254,7 @@ function Editor({
                 grain: source === "stream" ? "half" : "day",
                 frequency: source === "stream" ? 15 : q.frequency,
                 source,
-                measure: definition.shape.measure.parse(
+                measure: preset.shape.measure.parse(
                   Object.keys(sources[source].measures)[0],
                 ),
               });
@@ -258,11 +275,17 @@ function Editor({
                   : {}),
               });
           }}
-        />
+        >
+          {Object.entries(options).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </select>
       </div>
     );
   }
-  function input(field: keyof Definition, name: string) {
+  function input(field: keyof Preset, name: string) {
     return (
       <label>
         {name}
@@ -284,7 +307,6 @@ function Editor({
   }
   return (
     <div className="bi-fields">
-      {input("title", "グラフ名")}
       {pick(
         "source",
         "データソース",
@@ -329,23 +351,6 @@ function Editor({
       {q.source === "channels" && input("channel", "流入チャネル")}
       {(q.source === "traffic" || q.source === "html") &&
         input("country", "国コード")}
-      {pick(
-        "chart",
-        "表示",
-        Object.fromEntries(
-          Object.entries(charts).filter(
-            ([k]) =>
-              (q.group === "time" || (k !== "line" && k !== "number")) &&
-              (q.source !== "audience" || k !== "number"),
-          ),
-        ),
-      )}
-      {pick("frequency", "更新間隔", {
-        0: "手動",
-        15: "15 分",
-        60: "1 時間",
-        1440: "毎日",
-      })}
     </div>
   );
 }
@@ -355,6 +360,7 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
     [include, setInclude] = useState(true),
     [refresh, update] = useState(0),
     [loading, wait] = useState(true),
+    [extra, setExtra] = useState<string[]>([]),
     [tagInput, typeTags] = useState(""),
     [saved, remember] = useState(readFilter),
     [error, fail] = useState(""),
@@ -449,25 +455,21 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
     ...new Set([
       ...reports.map((r) => r.board),
       ...(selection.board ? [selection.board] : []),
-      ...(result?.categories ?? []),
-    ]),
-  ];
-  const options = [
-    ...new Set([
-      ...selection.tags,
-      ...reports
-        .filter((r) => !selection.board || r.board === selection.board)
-        .flatMap((r) => r.tags),
-      ...(result?.autoTags ?? []),
       ...(result?.tags ?? []),
     ]),
   ];
-  const parsedTags = tags.safeParse(
-    tagInput
-      .split(/[,、]/)
-      .map((t) => t.trim().replace(/^#+/, "").trim())
-      .filter(Boolean),
-  );
+  const selected = draft ? [draft.board, ...extra].filter(Boolean) : [];
+  const pendingTag = tagInput.trim();
+  function changeTags(values: string[]) {
+    if (!draft) return;
+    edit({ ...draft, board: values[0] ?? "" });
+    setExtra(values.slice(1));
+    typeTags("");
+  }
+  const tagList = [
+    ...new Set([...selected, ...(pendingTag ? [pendingTag] : [])]),
+  ];
+  const parsedTags = tags.safeParse(tagList);
   function action(f: () => Promise<void>) {
     lock(true);
     fail("");
@@ -478,7 +480,8 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
       .finally(() => lock(false));
   }
   function open(d: Definition, c?: Card, values = c?.tags ?? []) {
-    typeTags(values.join(", "));
+    typeTags("");
+    setExtra(values);
     edit(d);
     keep(c);
     show(undefined);
@@ -493,18 +496,76 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
     }
     log(undefined);
   }
-  const valid = definition.safeParse(draft);
+  const valid = definition.safeParse(draft && { ...draft, board: tagList[0] });
+  const trial = definition.safeParse(
+    draft && { ...draft, board: "確認", title: "確認" },
+  );
+  function change(q: Definition) {
+    if (draft && !sameQuery(draft, q)) show(undefined);
+    edit(q);
+    fail("");
+  }
+  function setSource(source: SqlDefinition["source"] | "preset") {
+    if (!draft) return;
+    if (("sql" in draft ? draft.source : "preset") === source) return;
+    if (
+      "sql" in draft &&
+      draft.sql.trim() &&
+      !confirm("入力した SQL を消してデータソースを切り替えますか？")
+    )
+      return;
+    const props = {
+      board: draft.board,
+      title: draft.title,
+      frequency: draft.frequency,
+    };
+    change(
+      source === "preset"
+        ? { ...initial, ...props }
+        : {
+            ...props,
+            source,
+            sql: "",
+            chart: source === "d1" ? "bar" : "line",
+          },
+    );
+  }
+  function tryQuery() {
+    if (!trial.success || busy) return;
+    show(undefined);
+    action(async () =>
+      show(
+        z.object({ data: points }).parse(await request("preview", trial.data))
+          .data,
+      ),
+    );
+  }
+
   const rerun =
     !previous || !valid.success || !sameQuery(previous.definition, valid.data);
   return (
     <div className="bi">
       <div className="line">
-        <h1>分析ボード</h1>
+        <h1>
+          {draft ? (previous ? "グラフを編集" : "グラフを追加") : "分析ボード"}
+        </h1>
+        {draft && (
+          <button disabled={busy} onClick={() => edit(undefined)}>
+            キャンセル
+          </button>
+        )}
         {!draft && (
           <button
             className="primary"
             onClick={() =>
-              open({ ...initial, board: selection.board || initial.board })
+              open({
+                title: "",
+                board: selection.board,
+                source: selection.board === "SNS" ? "d1" : "bigquery",
+                chart: selection.board === "SNS" ? "bar" : "line",
+                frequency: 0,
+                sql: "",
+              })
             }
           >
             ＋ グラフを追加
@@ -516,126 +577,211 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
       {readError && !draft && <p role="alert">{readError}</p>}
       {draft ? (
         <fieldset disabled={busy}>
-          <div className="bi-fields bi-labels">
-            <label>
-              カテゴリー
-              <input
-                list="bi-categories"
-                value={draft.board}
-                onChange={(e) => edit({ ...draft, board: e.target.value })}
-              />
-            </label>
-            <datalist id="bi-categories">
-              {names.map((n) => (
-                <option key={n} value={n} />
-              ))}
-            </datalist>
-            <label>
-              タグ（カンマ区切り）
-              <input
-                value={tagInput}
-                placeholder="流入, 継続率"
-                onChange={(e) => typeTags(e.target.value)}
-              />
-            </label>
-          </div>
-          {parsedTags.success && (
-            <div className="bi-tags" role="group" aria-label="グラフのタグ">
-              {[...new Set([...parsedTags.data, ...(result?.tags ?? [])])].map(
-                (tag) => {
-                  const active = parsedTags.data.includes(tag);
-                  return (
-                    <button
-                      key={tag}
-                      aria-pressed={active}
-                      onClick={() =>
-                        typeTags(
-                          (active
-                            ? parsedTags.data.filter((t) => t !== tag)
-                            : [...parsedTags.data, tag]
-                          ).join(", "),
-                        )
-                      }
-                    >
-                      #{tag}
-                      {active && " ×"}
-                    </button>
-                  );
-                },
+          <div className="bi-workspace">
+            <div className="bi-query">
+              <div className="bi-modes" role="group" aria-label="データソース">
+                {(["bigquery", "d1", "preset"] as const).map((src, i) => (
+                  <button
+                    key={src}
+                    aria-pressed={
+                      ("sql" in draft ? draft.source : "preset") === src
+                    }
+                    onClick={() => setSource(src)}
+                  >
+                    {["BigQuery", "D1 投稿実績", "項目から作成"][i]}
+                  </button>
+                ))}
+              </div>
+              {"sql" in draft ? (
+                <SqlInput draft={draft} change={change} execute={tryQuery} />
+              ) : (
+                <PresetFields draft={draft} change={change} />
               )}
+              <div className="bi-trial">
+                <button disabled={!trial.success} onClick={tryQuery}>
+                  {"sql" in draft ? "SQL を実行" : "試行"}
+                </button>
+                <small>
+                  {draft.source === "d1"
+                    ? "投稿実績のコピーを読み取ります"
+                    : "BigQuery を実行します（上限 512 MiB）"}
+                </small>
+              </div>
+              {!trial.success && (!("sql" in draft) || draft.sql.trim()) && (
+                <p role="alert">
+                  {"sql" in draft
+                    ? "読み取り専用の SELECT または WITH を 1 文だけ入力してください（12,000 文字まで）。"
+                    : "集計条件を確認してください。時系列は最大 720 点です。"}
+                </p>
+              )}
+              <div className="bi-preview" aria-live="polite">
+                <h2>プレビュー{preview && " · " + preview.length + " 件"}</h2>
+                {preview ? (
+                  <Plot rows={preview} chart={draft.chart} />
+                ) : (
+                  <p>
+                    {busy
+                      ? "処理中…"
+                      : "実行すると、ここに結果が表示されます。"}
+                  </p>
+                )}
+              </div>
             </div>
-          )}
-          {!parsedTags.success && (
-            <p role="alert">
-              タグは 1 件 60 文字以内で 20 件まで指定できます。
-            </p>
-          )}
-          <Editor
-            draft={draft}
-            change={(q) => {
-              edit(q);
-              show(undefined);
-            }}
-          />
-          {!valid.success && draft.title && (
-            <p>条件を確認してください。時系列は最大 720 点です。</p>
-          )}
-          <div className="bi-tools">
-            <button
-              disabled={!valid.success}
-              onClick={() =>
-                action(async () =>
-                  show(
-                    z
-                      .object({ data: points })
-                      .parse(await request("preview", draft)).data,
-                  ),
-                )
-              }
-            >
-              試行
-            </button>
-            <button
-              className="primary"
-              disabled={!valid.success || !parsedTags.success}
-              onClick={() =>
-                action(async () => {
-                  if (!valid.success || !parsedTags.success) return;
-                  const result = key
-                    .extend({
-                      needsRun: z.boolean(),
-                      offset: z.int().nonnegative(),
-                    })
-                    .parse(
-                      await request("save", {
-                        definition: valid.data,
-                        tags: parsedTags.data,
-                        previous: previous && key.parse(previous),
-                      }),
+            <div className="bi-settings">
+              <label>
+                グラフ名
+                <input
+                  value={draft.title}
+                  maxLength={60}
+                  placeholder="例　日別のプレイ開始数"
+                  onChange={(e) => edit({ ...draft, title: e.target.value })}
+                />
+              </label>
+              <div className="bi-tab-edit">
+                <strong>表示するタブ</strong>
+                <small>複数選ぶと、どのタブにも表示されます。</small>
+                <div role="group" aria-label="グラフのタグ" className="bi-tags">
+                  {[...new Set([...names, ...selected])].map((tag) => {
+                    const active = selected.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        aria-pressed={active}
+                        onClick={() =>
+                          changeTags(
+                            active
+                              ? selected.filter((t) => t !== tag)
+                              : [...selected, tag],
+                          )
+                        }
+                      >
+                        {tag}
+                      </button>
                     );
-                  if (
-                    previous &&
-                    previous.definition.board === valid.data.board &&
-                    !selection.tags.length &&
-                    (previous.definition.source === "stream") ===
-                      (valid.data.source === "stream")
-                  ) {
-                    if (!result.needsRun) reload();
-                  } else {
-                    setInclude(true);
-                    choose({ board: valid.data.board, tags: [] });
-                    move(result.offset);
+                  })}
+                </div>
+                <div className="bi-new-tag">
+                  <input
+                    aria-label="新しいタグ"
+                    value={tagInput}
+                    maxLength={60}
+                    placeholder="新しいタブ名"
+                    onChange={(e) => typeTags(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "Enter" &&
+                        !e.nativeEvent.isComposing &&
+                        pendingTag &&
+                        parsedTags.success
+                      )
+                        changeTags(tagList);
+                    }}
+                  />
+                  <button
+                    disabled={!pendingTag || !parsedTags.success}
+                    onClick={() => changeTags(tagList)}
+                  >
+                    追加
+                  </button>
+                </div>
+                {!parsedTags.success && (
+                  <p role="alert">
+                    「すべて」とカンマは使えません。タブは 20 件までです。
+                  </p>
+                )}
+              </div>
+              <label>
+                表示形式
+                <select
+                  value={draft.chart}
+                  onChange={(e) =>
+                    change({
+                      ...draft,
+                      chart: preset.shape.chart.parse(e.target.value),
+                    })
                   }
-                  edit(undefined);
-                  if (result.needsRun) await run(result);
-                })
-              }
-            >
-              {rerun ? "保存して実行" : "保存（再集計なし）"}
-            </button>
-            <button onClick={() => edit(undefined)}>キャンセル</button>
+                >
+                  {Object.entries(charts)
+                    .filter(
+                      ([k]) =>
+                        "sql" in draft ||
+                        ((draft.group === "time" ||
+                          !["line", "number"].includes(k)) &&
+                          (draft.source !== "audience" || k !== "number")),
+                    )
+                    .map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                更新間隔
+                <select
+                  value={draft.frequency}
+                  onChange={(e) =>
+                    edit({
+                      ...draft,
+                      frequency: preset.shape.frequency.parse(
+                        Number(e.target.value),
+                      ),
+                    })
+                  }
+                >
+                  <option value="0">手動のみ</option>
+                  <option value="15">15 分ごと</option>
+                  <option value="60">1 時間ごと</option>
+                  <option value="1440">毎日</option>
+                </select>
+              </label>
+              <div className="bi-save">
+                {(!draft.title.trim() || !tagList.length) && (
+                  <p>グラフ名を入力して、表示するタブを選んでください。</p>
+                )}
+                {preview && rerun && <p>保存時にもう一度実行します。</p>}
+                <button
+                  className="primary"
+                  disabled={!valid.success || !parsedTags.success}
+                  onClick={() =>
+                    action(async () => {
+                      if (!valid.success || !parsedTags.success) return;
+                      const result = key
+                        .extend({
+                          needsRun: z.boolean(),
+                          offset: z.int().nonnegative(),
+                        })
+                        .parse(
+                          await request("save", {
+                            definition: valid.data,
+                            tags: parsedTags.data.slice(1),
+                            previous: previous && key.parse(previous),
+                          }),
+                        );
+                      if (
+                        previous &&
+                        previous.definition.board === valid.data.board &&
+                        (selection.board === "" ||
+                          tagList.includes(selection.board)) &&
+                        (previous.definition.source === "stream") ===
+                          (valid.data.source === "stream")
+                      ) {
+                        if (!result.needsRun) reload();
+                      } else {
+                        setInclude(true);
+                        choose({ board: valid.data.board });
+                        move(result.offset);
+                      }
+                      edit(undefined);
+                      if (result.needsRun) await run(result);
+                    })
+                  }
+                >
+                  {rerun ? "保存して実行" : "保存（再集計なし）"}
+                </button>
+              </div>
+            </div>
           </div>
-          {preview && <Plot rows={preview} chart={draft.chart} />}
         </fieldset>
       ) : (
         <>
@@ -643,8 +789,7 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
             selection={selection}
             select={select}
             follow={follow}
-            categories={names}
-            tags={options}
+            tags={names}
             saved={JSON.stringify(selection) === JSON.stringify(saved)}
             onSave={() => remember(selection)}
           />
@@ -681,16 +826,14 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
                   className={d.chart === "number" ? "kpi" : ""}
                 >
                   <small>
-                    {d.board} · {sources[d.source].label} · {d.days} 日間
+                    {[d.board, ...c.tags].join(" / ")} ·{" "}
+                    {"sql" in d
+                      ? d.source === "d1"
+                        ? "D1 投稿実績"
+                        : "BigQuery"
+                      : sources[d.source].label + " · " + d.days + " 日間"}
                   </small>
                   <h2>{d.title}</h2>
-                  {c.tags.length > 0 && (
-                    <div className="bi-card-tags">
-                      {c.tags.map((t) => (
-                        <span key={t}>#{t}</span>
-                      ))}
-                    </div>
-                  )}
                   {d.source === "stream" &&
                   (c.result === null ||
                     (c.through !== null && !c.through.startsWith(today))) ? (

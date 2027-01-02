@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { build } from "esbuild";
+import { workerModules } from "./workerModules.ts";
 import { Miniflare, Response, convertV4MiniflareOptions } from "miniflare";
 import { z } from "zod";
 const { compatibility_date } = z
@@ -24,21 +24,15 @@ void test("Worker で日別の複数ページを保存し欠測を補完して�
     email: "demo@example.com",
     key: privateKey.export({ type: "pkcs8", format: "pem" }),
   };
-  const bundle = await build({
+  const modules = await workerModules({
     entryPoints: ["apps/api/index.ts"],
-    bundle: true,
-    format: "esm",
-    write: false,
   });
-  const script = bundle.outputFiles[0]?.text;
-  assert(script);
   let calls = 0,
     bad = true,
     denied = false;
   const mf = new Miniflare(
     convertV4MiniflareOptions({
-      modules: true,
-      script,
+      modules,
       compatibilityDate: compatibility_date,
       d1Databases: ["DB"],
       bindings: { ANALYTICS: JSON.stringify(config) },

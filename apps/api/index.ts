@@ -46,9 +46,9 @@ export default {
   fetch: app.fetch,
   async scheduled(event: { cron: string }, env: Bindings) {
     if (event.cron === "37 */6 * * *") return syncGoogle(env);
-    if (event.cron === "6,21,36,51 * * * *" && env.BI_READER) {
+    if (event.cron === "6,21,36,51 * * * *") {
       await Promise.all([
-        scheduleBI(env, env.BI_READER),
+        scheduleBI(env),
         env.ANALYTICS ? sample(env, "bite") : undefined,
       ]);
       return;
@@ -71,9 +71,6 @@ export default {
           throw Error("Five-minute sync failed");
         return;
       }
-      case "6,21,36,51 * * * *":
-        await sample(env, "bite");
-        return;
       case "55 * * * *": {
         const [shop, audience] = await Promise.allSettled([
           sample(env, "booth"),
