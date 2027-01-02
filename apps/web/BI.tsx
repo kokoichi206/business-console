@@ -25,6 +25,11 @@ import {
   type Definition,
   type Points,
 } from "@business-console/contracts/bi";
+import {
+  RefreshSettings,
+  pauseLabel,
+  frequencyLabels,
+} from "./features/bi/RefreshSettings.tsx";
 import { SeriesInput } from "./features/bi/SeriesInput.tsx";
 import { SeriesPlot } from "./features/bi/SeriesPlot.tsx";
 import { SqlInput } from "./features/bi/SqlInput.tsx";
@@ -247,7 +252,7 @@ function PresetFields({
   const q = draft,
     s = sources[q.source];
   function pick(
-    field: keyof Preset,
+    field: "source" | "measure" | "group" | "grain",
     name: string,
     options: Record<string, string>,
   ) {
@@ -268,6 +273,7 @@ function PresetFields({
                 days: source === "stream" ? 1 : q.days,
                 grain: source === "stream" ? "half" : "day",
                 frequency: source === "stream" ? 15 : q.frequency,
+                pause: q.pause,
                 source,
                 measure: preset.shape.measure.parse(
                   Object.keys(sources[source].measures)[0],
@@ -276,7 +282,7 @@ function PresetFields({
             } else
               change({
                 ...q,
-                [field]: field === "frequency" ? Number(v) : v,
+                [field]: v,
                 ...(field === "group" &&
                 v !== "time" &&
                 (q.chart === "line" || q.chart === "number")
@@ -300,7 +306,17 @@ function PresetFields({
       </div>
     );
   }
-  function input(field: keyof Preset, name: string) {
+  function input(
+    field:
+      | "days"
+      | "limit"
+      | "path"
+      | "event"
+      | "denominator"
+      | "channel"
+      | "country",
+    name: string,
+  ) {
     return (
       <label>
         {name}
@@ -510,7 +526,7 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
   }
   const valid = definition.safeParse(draft && { ...draft, board: tagList[0] });
   const trial = definition.safeParse(
-    draft && { ...draft, board: "確認", title: "確認" },
+    draft && { ...draft, board: "確認", title: "確認", pause: undefined },
   );
   function change(q: Definition) {
     if (draft && !sameQuery(draft, q)) show(undefined);
@@ -531,6 +547,7 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
         board: draft.board,
         title: draft.title,
         frequency: draft.frequency,
+        pause: draft.pause,
         source,
         chart: "line",
         interval: 60,
@@ -562,6 +579,7 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
       board: draft.board,
       title: draft.title,
       frequency: draft.frequency,
+      pause: draft.pause,
     };
     change(
       source === "preset"
@@ -587,7 +605,7 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
   }
 
   const rerun =
-    !previous || !valid.success || !sameQuery(previous.definition, valid.data);
+    !previous || !trial.success || !sameQuery(previous.definition, trial.data);
   return (
     <div className="bi">
       <div className="line">
@@ -794,25 +812,13 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
                   </select>
                 </label>
               )}
-              <label>
-                更新間隔
-                <select
-                  value={draft.frequency}
-                  onChange={(e) =>
-                    edit({
-                      ...draft,
-                      frequency: preset.shape.frequency.parse(
-                        Number(e.target.value),
-                      ),
-                    })
-                  }
-                >
-                  <option value="0">手動のみ</option>
-                  <option value="15">15 分ごと</option>
-                  <option value="60">1 時間ごと</option>
-                  <option value="1440">毎日</option>
-                </select>
-              </label>
+              <RefreshSettings
+                frequency={draft.frequency}
+                pause={draft.pause}
+                change={(frequency, pause) =>
+                  edit({ ...draft, frequency, pause })
+                }
+              />
               <div className="bi-save">
                 {(!draft.title.trim() || !tagList.length) && (
                   <p>グラフ名を入力して、表示するタブを選んでください。</p>
@@ -915,7 +921,7 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
                       ? d.series.length +
                         " 系列 · " +
                         intervals[d.interval] +
-                        "ごと"
+                        "単位で集計"
                       : "sql" in d
                         ? d.source === "d1"
                           ? "D1 投稿実績"
@@ -933,11 +939,12 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
                   <footer>
                     {c.through && <div>最終データ {c.through}</div>}
                     {c.updated ? "取得 " + date(c.updated) : "未取得"} ·{" "}
-                    {d.frequency === 1440
-                      ? "毎日"
-                      : d.frequency
-                        ? d.frequency + " 分ごと"
-                        : "手動"}
+                    {d.frequency
+                      ? "自動更新 " + frequencyLabels[d.frequency]
+                      : "手動のみ"}
+                    {d.frequency > 0 && d.pause && (
+                      <div>{pauseLabel(d.pause)} は自動更新を休止</div>
+                    )}
                     {c.failure && (
                       <p role="alert">
                         {c.attempted && date(c.attempted)} {c.failure}

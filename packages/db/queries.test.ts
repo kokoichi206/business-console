@@ -19,7 +19,14 @@ const runtime = new Miniflare(
   convertV4MiniflareOptions({
     modules: true,
     script: "export default {}",
-    d1Databases: ["DB", "UPGRADE", "BI_UPGRADE", "BI_CRON", "BI_PAGE"],
+    d1Databases: [
+      "DB",
+      "UPGRADE",
+      "BI_UPGRADE",
+      "BI_CRON",
+      "BI_PAGE",
+      "BI_PAUSE",
+    ],
   }),
 );
 let db: D1Database;
@@ -669,4 +676,67 @@ void test("BI の一覧は条件に合うページだけを読み速報は変更
     await store.prepare("select count(*) n from bi_query_tags").first("n"),
     1,
   );
+});
+
+void test("BI の休止中は自動実行と再試行を止め、手動更新だけを受け付ける", async () => {
+  const store = await runtime.getD1Database("BI_PAUSE");
+  await applyTestMigrations(store);
+  const at = (clock: string) => Date.parse("2027-01-02T" + clock + ":00+09:00");
+  const day = await repo.saveQuery(store, {
+    ...def,
+    frequency: 15,
+    pause: { cycle: "day", start: "23:30", end: "07:06" },
+  });
+  const hourly = await repo.saveQuery(store, {
+    ...def,
+    frequency: 15,
+    pause: { cycle: "hour", start: "51", end: "06" },
+  });
+  const midday = await repo.saveQuery(store, {
+    ...def,
+    frequency: 15,
+    pause: { cycle: "day", start: "12:06", end: "12:36" },
+  });
+  const minute = await repo.saveQuery(store, {
+    ...def,
+    frequency: 15,
+    pause: { cycle: "hour", start: "06", end: "21" },
+  });
+  assert.ok(day && hourly && midday && minute);
+  const due = async (id: string, clock: string) =>
+    (await repo.dueQueries(store, at(clock))).some((row) => row.id === id);
+  for (const [record, from, inside, to] of [
+    [day, "23:30", "00:21", "07:06"],
+    [hourly, "01:51", "02:05", "02:06"],
+    [midday, "12:06", "12:35", "12:36"],
+    [minute, "11:06", "11:20", "11:21"],
+  ] as const) {
+    assert.equal(await due(record.id, from), false);
+    assert.equal(await due(record.id, inside), false);
+    assert.equal(await due(record.id, to), true);
+  }
+  const prior = (await repo.dueQueries(store, at("23:29"))).find(
+    (row) => row.id === day.id,
+  );
+  assert.ok(prior);
+  assert.equal(
+    await repo.beginQuery(
+      store,
+      day.id,
+      day.revision,
+      at("23:30"),
+      prior.before,
+    ),
+    null,
+  );
+  const manual = await repo.beginQuery(
+    store,
+    day.id,
+    day.revision,
+    at("23:30"),
+  );
+  assert.ok(manual);
+  await repo.finishQuery(store, manual, { failure: "試験" });
+  assert.equal(await due(day.id, "23:51"), false);
+  assert.equal((await repo.biHistory(store, day.id)).length, 1);
 });

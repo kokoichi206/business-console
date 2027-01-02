@@ -253,6 +253,7 @@
 .bi-workspace input,
 .bi-workspace select,
 .bi-workspace textarea {
+  max-width: 100%;
   background: var(--bg);
   color: var(--fg);
   display: block;
@@ -550,4 +551,21 @@
   .bi-modes button {
     font-size: 0.82rem;
   }
+}
+.bi-refresh {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.bi-pause {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.bi-pause label {
+  min-width: 0;
+}
+.bi-pause input {
+  padding-inline: 6px;
+  font-variant-numeric: tabular-nums;
 }
