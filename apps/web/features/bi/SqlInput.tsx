@@ -18,16 +18,18 @@ FROM posts
 ORDER BY published DESC
 LIMIT 20`,
 };
-export function SqlInput({
+export function SqlInput<T extends Pick<SqlDefinition, "sql" | "source">>({
   draft,
   change,
   execute,
+  seriesExample,
 }: {
-  draft: SqlDefinition;
-  change: (d: SqlDefinition) => void;
+  draft: T;
+  seriesExample?: string;
+  change: (d: T) => void;
   execute: () => void;
 }) {
-  const example = examples[draft.source];
+  const example = seriesExample ?? examples[draft.source];
   return (
     <>
       <div className="bi-sql-top">
@@ -62,10 +64,17 @@ export function SqlInput({
           }
         }}
       />
-      <p>
-        読み取り専用 · 1 列目はラベル、2 列目は数値（最大 720 行）。数値 1
-        件だけでも表示できます。
-      </p>
+      {seriesExample ? (
+        <p>
+          読み取り専用 · 1 列目は区間の開始日時（例　2027-01-01 09:00）、2
+          列目は数値。時差なしの日時は日本時間です。
+        </p>
+      ) : (
+        <p>
+          読み取り専用 · 1 列目はラベル、2 列目は数値（最大 720 行）。数値 1
+          件だけでも表示できます。
+        </p>
+      )}
       <details className="bi-schema">
         <summary>使えるテーブルと列</summary>
         {draft.source === "d1" ? (
@@ -98,8 +107,8 @@ export function SqlInput({
             </p>
             <code>dateHourMinute, eventName, pagePath, eventCount</code>
             <p>
-              接続先の GA4 エクスポートも参照できます。日次は{" "}
-              <code>events_YYYYMMDD</code>、当日分は{" "}
+              接続先の GA4 データセットは <code>{"{{ga4}}"}</code>{" "}
+              で指定できます。日次は <code>events_YYYYMMDD</code>、当日分は{" "}
               <code>events_intraday_YYYYMMDD</code> です。
             </p>
           </>

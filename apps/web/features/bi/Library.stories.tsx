@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { fn, expect } from "storybook/test";
 import preview from "../../.storybook/preview.tsx";
-import { Library, reports } from "./Library.tsx";
+import { Library, reports, tabNames } from "./Library.tsx";
 const meta = preview.meta({
   title: "BI/Library",
   component: Library,
@@ -9,11 +9,10 @@ const meta = preview.meta({
     selection: { board: "" },
     select: fn(),
     follow: fn(),
-    tags: [
+    tags: tabNames([
       ...new Set(reports.map((r) => r.board)),
       "長いタグ名の例を狭い画面で表示",
-    ],
-
+    ]),
     saved: false,
     onSave: fn(),
   },

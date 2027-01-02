@@ -5,8 +5,10 @@ import { publicationSnapshot } from "@business-console/db";
 import type { D1Database } from "@cloudflare/workers-types";
 import { chartPoints, chartSelect, ChartError } from "./chartSql.ts";
 
-export async function publicationQuery(db: D1Database, input: string) {
-  const query = chartSelect(input);
+export async function withPublications<T>(
+  db: D1Database,
+  read: (query: (input: string) => ReturnType<typeof chartPoints>) => T,
+) {
   const SQL = await initSqlJs({
     instantiateWasm(imports, ready) {
       const instance = new WebAssembly.Instance(wasm, imports);
@@ -50,21 +52,20 @@ export async function publicationQuery(db: D1Database, input: string) {
     local.run("DROP TABLE snapshot");
     local.run("CREATE INDEX by_post ON samples(id,at)");
     local.run("PRAGMA query_only=ON");
-    let result;
-    try {
-      result = local.exec(query);
-    } catch (error) {
-      throw new ChartError(
-        error instanceof Error
-          ? error.message
-          : "SQLite の構文を確認してください。",
-      );
-    }
-    return {
-      data: chartPoints(result[0]?.values ?? []),
-      through: null,
-      bytes: 0,
-    };
+    return read((input) => {
+      const query = chartSelect(input);
+      let result;
+      try {
+        result = local.exec(query);
+      } catch (error) {
+        throw new ChartError(
+          error instanceof Error
+            ? error.message
+            : "SQLite の構文を確認してください。",
+        );
+      }
+      return chartPoints(result[0]?.values ?? []);
+    });
   } finally {
     local.close();
   }

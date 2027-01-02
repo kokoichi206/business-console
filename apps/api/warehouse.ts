@@ -354,7 +354,9 @@ export async function bigQueryChart(
   input: string,
 ) {
   const query = {
-    query: chartSelect(input),
+    query: chartSelect(
+      input.replaceAll("{{ga4}}", "analytics_" + cfg.property),
+    ),
     useLegacySql: false,
     maximumBytesBilled: "536870912",
   };

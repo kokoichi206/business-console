@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { comparison } from "../apps/web/features/bi/examples.ts";
+import { applyTestMigrations } from "@business-console/db/testing";
 import { generateKeyPairSync } from "node:crypto";
 import {
   Miniflare,
@@ -164,6 +167,114 @@ void test("Worker の本人用プレビューで BigQuery の検査と実行に�
       "/token",
       "/bigquery/v2/projects/demo/jobs",
     ]);
+  } finally {
+    await mf.dispose();
+  }
+});
+void test("複数系列は D1 と BigQuery の系列順を保ち全 SQL を検査する", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const config = {
+    ...cfg,
+    email: "reader@example.com",
+    host: "example.org",
+    first: "2026-01-01",
+    key: privateKey.export({ type: "pkcs8", format: "pem" }),
+  };
+  const queries: string[] = [];
+  let tokens = 0;
+  let blocked = false;
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      compatibilityDate: "2026-12-01",
+      modules: await workerModules({ entryPoints: ["tests/local.ts"] }),
+      d1Databases: ["DB"],
+      bindings: { BI_READER: JSON.stringify(config) },
+      outboundService: async (req) => {
+        const url = new URL(req.url);
+        if (url.href === "https://oauth2.googleapis.com/token") {
+          tokens++;
+          return WorkerResponse.json({ access_token: "example" });
+        }
+        const body: unknown = await req.json();
+        if (url.pathname.endsWith("/jobs")) {
+          const { configuration } = z
+            .object({
+              configuration: z.object({
+                dryRun: z.literal(true),
+                query: z.object({ query: z.string() }),
+              }),
+            })
+            .parse(body);
+          queries.push(configuration.query.query);
+          return WorkerResponse.json({
+            statistics: {
+              query: {
+                statementType: blocked ? "SCRIPT" : "SELECT",
+                schema: { fields: [{ type: "STRING" }, { type: "INTEGER" }] },
+              },
+            },
+          });
+        }
+        const { query } = z.object({ query: z.string() }).parse(body);
+        assert.equal(query, queries.at(-1));
+        return WorkerResponse.json({
+          jobComplete: true,
+          totalRows: "1",
+          totalBytesProcessed: "12",
+          rows: [
+            {
+              f: [
+                { v: "2027-01-01 10:00" },
+                { v: query.includes("minute_html") ? "21" : "3" },
+              ],
+            },
+          ],
+        });
+      },
+    }),
+  );
+  try {
+    const db = await mf.getD1Database("DB");
+    await applyTestMigrations(db);
+    const preview = () =>
+      mf.dispatchFetch("https://example.org/api/bi/preview", {
+        method: "POST",
+        headers: {
+          Origin: "https://example.org",
+          "Content-Type": "application/json",
+          "Cf-Access-Jwt-Assertion": "owner",
+        },
+        body: JSON.stringify({
+          source: "series",
+          title: "観測",
+          board: "試験",
+          chart: "line",
+          interval: 60,
+          frequency: 0,
+          series: [
+            ...comparison,
+            {
+              name: "開始",
+              source: "d1",
+              axis: "left",
+              sql: "SELECT '2027-01-01T01:00:00Z',0",
+            },
+          ],
+        }),
+      });
+    const response = await preview();
+    const actual: unknown = await response.json();
+    assert.deepEqual(actual, {
+      data: { rows: [{ label: "2027-01-01 10:00", values: [null, 3, 21, 0] }] },
+      through: null,
+      bytes: 24,
+    });
+    assert.equal(tokens, 1);
+    assert.equal(queries.length, 2);
+    assert.ok(queries[0]?.includes("analytics_123.events_*"));
+    blocked = true;
+    assert.equal((await preview()).status, 422);
+    assert.equal(queries.length, 3);
   } finally {
     await mf.dispose();
   }

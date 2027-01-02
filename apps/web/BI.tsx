@@ -14,7 +14,9 @@ import {
   type Preset,
   type SqlDefinition,
   definition,
-  points,
+  chartResult,
+  intervals,
+  type ChartResult,
   sources,
   groups,
   grains,
@@ -23,11 +25,13 @@ import {
   type Definition,
   type Points,
 } from "@business-console/contracts/bi";
+import { SeriesInput } from "./features/bi/SeriesInput.tsx";
+import { SeriesPlot } from "./features/bi/SeriesPlot.tsx";
 import { SqlInput } from "./features/bi/SqlInput.tsx";
 import {
   Library,
   readFilter,
-  reports,
+  tabNames,
   type LibraryControls,
 } from "./features/bi/Library.tsx";
 
@@ -98,6 +102,17 @@ function date(t: number) {
 }
 function format(v: number | null) {
   return v === null ? "—" : v.toLocaleString("ja-JP");
+}
+function ResultPlot({
+  result,
+  definition: d,
+}: {
+  result: ChartResult;
+  definition: Definition;
+}) {
+  if (Array.isArray(result)) return <Plot rows={result} chart={d.chart} />;
+  if (d.source === "series")
+    return <SeriesPlot series={d.series} rows={result.rows} />;
 }
 export function Plot({
   rows,
@@ -368,7 +383,7 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
     [busy, lock] = useState(false);
   const [draft, edit] = useState<Definition>(),
     [previous, keep] = useState<Card>(),
-    [preview, show] = useState<Points>(),
+    [preview, show] = useState<ChartResult>(),
     [history, log] = useState<{ id: string; list: z.infer<typeof runs> }>();
   function select(value: typeof selection) {
     choose(value);
@@ -451,13 +466,10 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
       document.removeEventListener("visibilitychange", poll);
     };
   }, [visible, draft, busy]);
-  const names = [
-    ...new Set([
-      ...reports.map((r) => r.board),
-      ...(selection.board ? [selection.board] : []),
-      ...(result?.tags ?? []),
-    ]),
-  ];
+  const names = tabNames([
+    ...(selection.board ? [selection.board] : []),
+    ...(result?.tags ?? []),
+  ]);
   const selected = draft ? [draft.board, ...extra].filter(Boolean) : [];
   const pendingTag = tagInput.trim();
   function changeTags(values: string[]) {
@@ -505,12 +517,44 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
     edit(q);
     fail("");
   }
-  function setSource(source: SqlDefinition["source"] | "preset") {
+  function setSource(source: SqlDefinition["source"] | "preset" | "series") {
     if (!draft) return;
-    if (("sql" in draft ? draft.source : "preset") === source) return;
     if (
-      "sql" in draft &&
-      draft.sql.trim() &&
+      ("sql" in draft || draft.source === "series"
+        ? draft.source
+        : "preset") === source
+    )
+      return;
+    if (source === "series") {
+      const first = "sql" in draft ? draft.source : "bigquery";
+      change({
+        board: draft.board,
+        title: draft.title,
+        frequency: draft.frequency,
+        source,
+        chart: "line",
+        interval: 60,
+        series: [
+          {
+            name: "系列 1",
+            axis: "left",
+            source: first,
+            sql: "sql" in draft ? draft.sql : "",
+          },
+          {
+            name: "系列 2",
+            axis: "right",
+            source: first === "d1" ? "bigquery" : "d1",
+            sql: "",
+          },
+        ],
+      });
+      return;
+    }
+    if (
+      (("sql" in draft && draft.sql.trim()) ||
+        (draft.source === "series" &&
+          draft.series.some((s) => s.sql.trim()))) &&
       !confirm("入力した SQL を消してデータソースを切り替えますか？")
     )
       return;
@@ -535,8 +579,9 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
     show(undefined);
     action(async () =>
       show(
-        z.object({ data: points }).parse(await request("preview", trial.data))
-          .data,
+        z
+          .object({ data: chartResult })
+          .parse(await request("preview", trial.data)).data,
       ),
     );
   }
@@ -580,44 +625,75 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
           <div className="bi-workspace">
             <div className="bi-query">
               <div className="bi-modes" role="group" aria-label="データソース">
-                {(["bigquery", "d1", "preset"] as const).map((src, i) => (
-                  <button
-                    key={src}
-                    aria-pressed={
-                      ("sql" in draft ? draft.source : "preset") === src
-                    }
-                    onClick={() => setSource(src)}
-                  >
-                    {["BigQuery", "D1 投稿実績", "項目から作成"][i]}
-                  </button>
-                ))}
+                {(["bigquery", "d1", "series", "preset"] as const).map(
+                  (src, i) => (
+                    <button
+                      key={src}
+                      aria-pressed={
+                        ("sql" in draft || draft.source === "series"
+                          ? draft.source
+                          : "preset") === src
+                      }
+                      onClick={() => setSource(src)}
+                    >
+                      {
+                        ["BigQuery", "D1 投稿実績", "複数系列", "項目から作成"][
+                          i
+                        ]
+                      }
+                    </button>
+                  ),
+                )}
               </div>
-              {"sql" in draft ? (
+              {draft.source === "series" ? (
+                <SeriesInput draft={draft} change={change} execute={tryQuery} />
+              ) : "sql" in draft ? (
                 <SqlInput draft={draft} change={change} execute={tryQuery} />
               ) : (
                 <PresetFields draft={draft} change={change} />
               )}
               <div className="bi-trial">
                 <button disabled={!trial.success} onClick={tryQuery}>
-                  {"sql" in draft ? "SQL を実行" : "試行"}
+                  {draft.source === "series"
+                    ? "全系列を実行"
+                    : "sql" in draft
+                      ? "SQL を実行"
+                      : "試行"}
                 </button>
                 <small>
-                  {draft.source === "d1"
-                    ? "投稿実績のコピーを読み取ります"
-                    : "BigQuery を実行します（上限 512 MiB）"}
+                  {draft.source === "series"
+                    ? draft.series.some((s) => s.source === "bigquery")
+                      ? "BigQuery " +
+                        draft.series.filter((s) => s.source === "bigquery")
+                          .length +
+                        " 本 · 各 512 MiB まで"
+                      : "投稿実績のコピーを読み取ります"
+                    : draft.source === "d1"
+                      ? "投稿実績のコピーを読み取ります"
+                      : "BigQuery を実行します（上限 512 MiB）"}
                 </small>
               </div>
               {!trial.success && (!("sql" in draft) || draft.sql.trim()) && (
                 <p role="alert">
-                  {"sql" in draft
-                    ? "読み取り専用の SELECT または WITH を 1 文だけ入力してください（12,000 文字まで）。"
-                    : "集計条件を確認してください。時系列は最大 720 点です。"}
+                  {draft.source === "series"
+                    ? "各系列に名前と読み取り専用の SELECT 文が必要です。系列名は重複できません。"
+                    : "sql" in draft
+                      ? "読み取り専用の SELECT または WITH を 1 文だけ入力してください（12,000 文字まで）。"
+                      : "集計条件を確認してください。時系列は最大 720 点です。"}
                 </p>
               )}
               <div className="bi-preview" aria-live="polite">
-                <h2>プレビュー{preview && " · " + preview.length + " 件"}</h2>
+                <h2>
+                  プレビュー
+                  {preview &&
+                    " · " +
+                      (Array.isArray(preview)
+                        ? preview.length
+                        : preview.rows.length) +
+                      " 件"}
+                </h2>
                 {preview ? (
-                  <Plot rows={preview} chart={draft.chart} />
+                  <ResultPlot result={preview} definition={draft} />
                 ) : (
                   <p>
                     {busy
@@ -690,32 +766,34 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
                   </p>
                 )}
               </div>
-              <label>
-                表示形式
-                <select
-                  value={draft.chart}
-                  onChange={(e) =>
-                    change({
-                      ...draft,
-                      chart: preset.shape.chart.parse(e.target.value),
-                    })
-                  }
-                >
-                  {Object.entries(charts)
-                    .filter(
-                      ([k]) =>
-                        "sql" in draft ||
-                        ((draft.group === "time" ||
-                          !["line", "number"].includes(k)) &&
-                          (draft.source !== "audience" || k !== "number")),
-                    )
-                    .map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                </select>
-              </label>
+              {draft.source !== "series" && (
+                <label>
+                  表示形式
+                  <select
+                    value={draft.chart}
+                    onChange={(e) =>
+                      change({
+                        ...draft,
+                        chart: preset.shape.chart.parse(e.target.value),
+                      })
+                    }
+                  >
+                    {Object.entries(charts)
+                      .filter(
+                        ([k]) =>
+                          "sql" in draft ||
+                          ((draft.group === "time" ||
+                            !["line", "number"].includes(k)) &&
+                            (draft.source !== "audience" || k !== "number")),
+                      )
+                      .map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
               <label>
                 更新間隔
                 <select
@@ -823,15 +901,26 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
               return (
                 <article
                   key={c.id}
-                  className={d.chart === "number" ? "kpi" : ""}
+                  className={
+                    d.source === "series"
+                      ? "bi-comparison"
+                      : d.chart === "number"
+                        ? "kpi"
+                        : ""
+                  }
                 >
                   <small>
                     {[d.board, ...c.tags].join(" / ")} ·{" "}
-                    {"sql" in d
-                      ? d.source === "d1"
-                        ? "D1 投稿実績"
-                        : "BigQuery"
-                      : sources[d.source].label + " · " + d.days + " 日間"}
+                    {d.source === "series"
+                      ? d.series.length +
+                        " 系列 · " +
+                        intervals[d.interval] +
+                        "ごと"
+                      : "sql" in d
+                        ? d.source === "d1"
+                          ? "D1 投稿実績"
+                          : "BigQuery"
+                        : sources[d.source].label + " · " + d.days + " 日間"}
                   </small>
                   <h2>{d.title}</h2>
                   {d.source === "stream" &&
@@ -839,7 +928,7 @@ export function BI({ selection, select: choose, follow }: LibraryControls) {
                     (c.through !== null && !c.through.startsWith(today))) ? (
                     <p>本日のデータ待ち</p>
                   ) : (
-                    c.result && <Plot rows={c.result} chart={d.chart} />
+                    c.result && <ResultPlot result={c.result} definition={d} />
                   )}
                   <footer>
                     {c.through && <div>最終データ {c.through}</div>}

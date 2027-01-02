@@ -3,6 +3,20 @@ import type { MouseEventHandler } from "react";
 
 import "../../bi.css";
 
+const crossTabs = ["SNS", "収益", "取り込み"];
+export function tabNames(tags: string[]) {
+  return [
+    ...new Set([
+      "ゲーム",
+      "ブログ",
+      "アプリ",
+      "動画",
+      "サイト",
+      ...tags.filter((t) => !crossTabs.includes(t)),
+      ...crossTabs,
+    ]),
+  ];
+}
 export const reports = [
   {
     board: "ゲーム",
@@ -75,6 +89,7 @@ export function Library({
         {["", ...tags].map((tag) => (
           <button
             key={tag}
+            className={tag === "SNS" ? "bi-cross-tab" : ""}
             aria-pressed={selection.board === tag}
             onClick={() => select({ board: tag })}
           >
