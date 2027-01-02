@@ -371,10 +371,12 @@ export async function bigQueryChart(
           "Content-Type": "application/json",
         },
         body: JSON.stringify(body),
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(28000),
       },
     );
+    if (res.status >= 300 && res.status < 400)
+      throw new ChartError("BigQuery が転送を要求したため中止しました。");
     const value: unknown = await res.json();
     if (!res.ok) {
       const issue = z
