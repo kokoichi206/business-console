@@ -54,7 +54,7 @@ jq -c --arg property "$GA_PROPERTY_ID" --arg host "$GAME_HOST" \
 npx wrangler secret put GOOGLE_OAUTH --name business-console < "$GOOGLE_OAUTH_FILE"
 ```
 
-「連携」でサービスを選び、Google の画面で閲覧を許可します。表示名と ID を照合して「接続する」を押します。複数のチャンネルを使う場合はチャンネルごとに追加します。
+「設定」の「連携」でサービスを選び、Google の画面で閲覧を許可します。表示名と ID を照合して「接続する」を押します。複数のチャンネルを使う場合はチャンネルごとに追加します。
 
 サービスとチャンネル ID またはパブリッシャー ID の組で[接続先を区別](../packages/db/src/google.ts)します。同じ ID を選び直すと、以前の集計を消して再取得します。解除する場合は[保存と削除の範囲](../PRIVACY.md)を確認してください。
 

@@ -138,7 +138,7 @@ export function Import({ existing }: { existing: Publication[] }) {
               ))}
             </>
           )}
-          <footer>
+          <footer className="import-actions">
             {preview.posts.length > 0 && (
               <button disabled={busy} onClick={() => void submit(true)}>
                 全件をこのタブで確認

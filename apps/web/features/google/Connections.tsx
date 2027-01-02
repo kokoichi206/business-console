@@ -85,8 +85,14 @@ function DailyReport({ report }: { report: Report }) {
   );
 }
 
-export function Connections({ query }: { query: URLSearchParams }) {
-  const result = query.get("google");
+export function Connections({
+  query,
+  report,
+}: {
+  query: URLSearchParams;
+  report?: Service;
+}) {
+  const result = report ? null : query.get("google");
   const [state, setState] = useState<Status>();
   const [choices, setChoices] = useState<Account[]>();
   const [busy, setBusy] = useState("");
@@ -136,7 +142,7 @@ export function Connections({ query }: { query: URLSearchParams }) {
   }
   return (
     <section className="connections">
-      <h1>Google 連携</h1>
+      <h1>{report ? labels[report] + " の日別実績" : "Google 連携"}</h1>
       <p>
         この機能は YouTube API サービスと AdSense Management API を使用します。
         <a
@@ -205,95 +211,109 @@ export function Connections({ query }: { query: URLSearchParams }) {
         </section>
       )}
       {state &&
-        (["youtube", "adsense"] as const).map((service) => {
-          const list = state.accounts.filter((a) => a.service === service);
-          return (
-            <section key={service}>
-              <div className="line">
-                <h2>{labels[service]}</h2>
-                {state.configured && (
-                  <button
-                    disabled={!!busy}
-                    onClick={() => void perform("start", service)}
-                  >
-                    {service === "youtube"
-                      ? "チャンネルを追加"
-                      : "広告アカウントを追加"}
-                  </button>
-                )}
-              </div>
-              {!list.length && (
-                <p>
-                  {service === "youtube"
-                    ? "再生回数、視聴時間、登録と解除を日別に確認できます。"
-                    : "ホストごとの推定収益、ページビュー、クリック数を確認できます。"}
-                </p>
-              )}
-              {list.map((a) => (
-                <article key={a.id}>
-                  <div className="line">
-                    <h3>{a.name}</h3>
-                    <RefreshButton
-                      target={a.name + " の実績"}
-                      busy={busy === a.id}
-                      onClick={() => void perform("sync", service, a.id)}
-                    />
-                  </div>
-                  <small>
-                    {a.id}　集計時間帯 {a.zone}
-                  </small>
-                  {a.attempted?.getTime() !== a.fetched?.getTime() && (
-                    <p role="alert">
-                      更新に失敗しました。
-                      {a.report ? "前回の実績を表示しています。" : ""}
-                      権限が切れた場合は同じ接続先を追加してください。
-                    </p>
-                  )}
-                  {a.fetched !== null && (
-                    <small>
-                      取得日時 {jst(a.fetched).format("YYYY-MM-DD HH:mm")}
-                      （日本時間）
-                    </small>
-                  )}
-                  {a.report ? (
-                    <DailyReport report={a.report} />
+        (report ? [report] : (["youtube", "adsense"] as const)).map(
+          (service) => {
+            const list = state.accounts.filter((a) => a.service === service);
+            return (
+              <section key={service}>
+                <div className="line">
+                  {report ? (
+                    <a href="/connections">連携を管理</a>
                   ) : (
-                    a.attempted === null && <p>未取得です。</p>
+                    <h2>{labels[service]}</h2>
                   )}
-                  <details>
-                    <summary>接続の管理</summary>
-                    <p>
-                      解除するとこの接続先の認証情報と集計を削除します。Google
-                      側の許可は
-                      <a
-                        href="https://myaccount.google.com/connections"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        アカウント設定
-                      </a>
-                      で管理できます。
-                    </p>
+                  {!report && state.configured && (
                     <button
                       disabled={!!busy}
-                      onClick={() => {
-                        if (
-                          confirm(
-                            a.name +
-                              " の接続を解除し、保存済みの集計を削除しますか？",
-                          )
-                        )
-                          void perform("remove", service, a.id);
-                      }}
+                      onClick={() => void perform("start", service)}
                     >
-                      接続を解除
+                      {service === "youtube"
+                        ? "チャンネルを追加"
+                        : "広告アカウントを追加"}
                     </button>
-                  </details>
-                </article>
-              ))}
-            </section>
-          );
-        })}
+                  )}
+                </div>
+                {!report && list.length > 0 && (
+                  <a href={"/bi?view=" + service}>日別実績を見る</a>
+                )}
+                {!list.length && (
+                  <p>
+                    {service === "youtube"
+                      ? "再生回数、視聴時間、登録と解除を日別に確認できます。"
+                      : "ホストごとの推定収益、ページビュー、クリック数を確認できます。"}
+                  </p>
+                )}
+                {list.map((a) => (
+                  <article key={a.id}>
+                    <div className="line">
+                      <h3>{a.name}</h3>
+                      <RefreshButton
+                        target={a.name + " の実績"}
+                        busy={busy === a.id}
+                        onClick={() => void perform("sync", service, a.id)}
+                      />
+                    </div>
+                    <small>
+                      {a.id}　集計時間帯 {a.zone}
+                    </small>
+                    {a.attempted?.getTime() !== a.fetched?.getTime() && (
+                      <p role="alert">
+                        更新に失敗しました。
+                        {report && a.report
+                          ? "前回の実績を表示しています。"
+                          : ""}
+                        権限が切れた場合は同じ接続先を追加してください。
+                      </p>
+                    )}
+                    {a.fetched !== null && (
+                      <small>
+                        取得日時 {jst(a.fetched).format("YYYY-MM-DD HH:mm")}
+                        （日本時間）
+                      </small>
+                    )}
+                    {report &&
+                      (a.report ? (
+                        <DailyReport report={a.report} />
+                      ) : (
+                        a.attempted === null && <p>未取得です。</p>
+                      ))}
+                    {!report && (
+                      <details>
+                        <summary>接続の管理</summary>
+                        <p>
+                          解除するとこの接続先の認証情報と集計を削除します。Google
+                          側の許可は
+                          <a
+                            href="https://myaccount.google.com/connections"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            アカウント設定
+                          </a>
+                          で管理できます。
+                        </p>
+                        <button
+                          disabled={!!busy}
+                          onClick={() => {
+                            if (
+                              confirm(
+                                a.name +
+                                  " の接続を解除し、保存済みの集計を削除しますか？",
+                              )
+                            )
+                              void perform("remove", service, a.id);
+                          }}
+                        >
+                          接続を解除
+                        </button>
+                      </details>
+                    )}
+                  </article>
+                ))}
+              </section>
+            );
+          },
+        )}
     </section>
   );
 }

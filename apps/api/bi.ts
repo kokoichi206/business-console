@@ -1,8 +1,16 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { definition } from "@business-console/contracts/bi";
 import {
-  boards,
+  definition,
+  querySpec,
+  tags,
+  cardFilter,
+  versions,
+} from "@business-console/contracts/bi";
+import {
+  boardPage,
+  streamChanges,
+  dueQueries,
   saveQuery,
   deleteQuery,
   biHistory,
@@ -14,20 +22,46 @@ import { warehouse, WaitingForExport } from "./warehouse.ts";
 
 const key = z.object({ id: z.uuid(), revision: z.uuid() });
 export const bi = new Hono<{ Bindings: Bindings }>();
-bi.get("/cards", async (c) => c.json(await boards(c.env.DB)));
+bi.get("/cards", async (c) =>
+  c.json(
+    await boardPage(c.env.DB, {
+      board: "",
+      tags: [],
+      include: true,
+      offset: 0,
+    }),
+  ),
+);
+bi.post("/cards", async (c) => {
+  const raw: unknown = await c.req.json();
+  const parsed = cardFilter.safeParse(raw);
+  if (!parsed.success) return c.body(null, 400);
+  return c.json(await boardPage(c.env.DB, parsed.data));
+});
+bi.post("/changes", async (c) => {
+  const raw: unknown = await c.req.json();
+  const parsed = versions.safeParse(raw);
+  if (!parsed.success) return c.body(null, 400);
+  return c.json(await streamChanges(c.env.DB, parsed.data));
+});
 bi.get("/history/:id", async (c) =>
   c.json(await biHistory(c.env.DB, c.req.param("id"))),
 );
 bi.post("/save", async (c) => {
   const input: unknown = await c.req.json();
   const body = z
-    .object({ definition, previous: key.optional() })
+    .strictObject({
+      definition,
+      tags: tags.optional(),
+      previous: key.optional(),
+    })
     .safeParse(input);
   if (!body.success) return c.body(null, 400);
   const saved = await saveQuery(
     c.env.DB,
     body.data.definition,
     body.data.previous,
+    body.data.tags,
   );
   return saved ? c.json(saved) : c.body(null, 409);
 });
@@ -46,7 +80,8 @@ bi.post("/preview", async (c) => {
   if (!body.success) return c.body(null, 400);
   if (!c.env.BI_READER) return c.body(null, 503);
   try {
-    return c.json(await (await warehouse(c.env.BI_READER))(body.data));
+    const preview = await warehouse(c.env.BI_READER);
+    return c.json(await preview(querySpec(body.data)));
   } catch {
     return c.body(null, 502);
   }
@@ -62,7 +97,7 @@ async function refresh(
   if (!run) return false;
   let outcome;
   try {
-    outcome = await (await reader())(run.spec);
+    outcome = await (await reader())(querySpec(run.spec));
   } catch (error) {
     outcome = {
       failure:
@@ -92,16 +127,7 @@ bi.post("/run", async (c) => {
 export async function scheduleBI(env: Bindings, secret: string) {
   let client: ReturnType<typeof warehouse> | undefined;
   const reader = () => (client ??= warehouse(secret));
-  const now = Date.now();
-  const due = (await boards(env.DB)).flatMap(
-    ({ id, revision, definition: { frequency }, attempted, failure }) => {
-      const before =
-        now - (failure ? Math.min(60, frequency) : frequency) * 60000 + 30000;
-      return frequency && (!attempted || attempted <= before)
-        ? [{ id, revision, before }]
-        : [];
-    },
-  );
+  const due = await dueQueries(env.DB, Date.now());
   for (let i = 0; i < due.length; i += 3)
     await Promise.all(
       due

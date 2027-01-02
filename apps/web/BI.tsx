@@ -3,6 +3,13 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import {
   card,
+  page,
+  pageSize,
+  versions,
+  type BoardPage,
+  type CardFilter,
+  sameQuery,
+  tags,
   definition,
   points,
   sources,
@@ -14,7 +21,12 @@ import {
   type Points,
 } from "@business-console/contracts/bi";
 import { Choice } from "./components/Choice.tsx";
-import "./bi.css";
+import {
+  Library,
+  readFilter,
+  reports,
+  type LibraryControls,
+} from "./features/bi/Library.tsx";
 
 const initial: Definition = {
   board: "分析",
@@ -42,9 +54,10 @@ const runs = z.array(
     bytes: z.number().nullable(),
   }),
 );
-async function request(path: string, data?: unknown) {
+async function request(path: string, data?: unknown, signal?: AbortSignal) {
   const res = await fetch("/api/bi/" + path, {
     redirect: "error",
+    signal: signal ?? null,
     ...(data === undefined
       ? {}
       : {
@@ -63,7 +76,11 @@ async function request(path: string, data?: unknown) {
   const value: unknown = await res.json();
   return value;
 }
-const load = async () => card.array().parse(await request("cards"));
+async function load(filter: CardFilter, signal: AbortSignal) {
+  const first =
+    !filter.board && !filter.tags.length && filter.include && !filter.offset;
+  return page.parse(await request("cards", first ? undefined : filter, signal));
+}
 function date(t: number) {
   return new Date(t).toLocaleString("ja-JP", {
     timeZone: "Asia/Tokyo",
@@ -267,7 +284,6 @@ function Editor({
   }
   return (
     <div className="bi-fields">
-      {input("board", "ボード名（新しい名前で作成）")}
       {input("title", "グラフ名")}
       {pick(
         "source",
@@ -333,49 +349,125 @@ function Editor({
     </div>
   );
 }
-export function BI() {
-  const [cards, set] = useState<Card[]>(),
-    [selected, select] = useState(""),
+export function BI({ selection, select: choose, follow }: LibraryControls) {
+  const [result, set] = useState<BoardPage>(),
+    [offset, move] = useState(0),
+    [include, setInclude] = useState(true),
+    [refresh, update] = useState(0),
+    [loading, wait] = useState(true),
+    [tagInput, typeTags] = useState(""),
+    [saved, remember] = useState(readFilter),
     [error, fail] = useState(""),
+    [readError, setReadError] = useState(""),
     [busy, lock] = useState(false);
   const [draft, edit] = useState<Definition>(),
     [previous, keep] = useState<Card>(),
     [preview, show] = useState<Points>(),
     [history, log] = useState<{ id: string; list: z.infer<typeof runs> }>();
-  useEffect(() => {
-    void load()
-      .then(set)
-      .catch(() => fail("保存したグラフを読み込めませんでした。"));
-  }, []);
-  const [include, setInclude] = useState(true);
+  function select(value: typeof selection) {
+    choose(value);
+    move(0);
+  }
+  function reload() {
+    update((v) => v + 1);
+  }
   const [today, setToday] = useState(() => dateKey(new Date()));
-  const streaming = cards?.some((c) => c.definition.source === "stream");
   useEffect(() => {
-    if (!streaming || draft || busy) return;
-    let current = true;
-    function reload() {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setReadError("");
+    wait(true);
+    void load({ ...selection, include, offset }, signal)
+      .then((value) => {
+        if (signal.aborted) return;
+        if (offset && offset >= value.total) {
+          move(
+            Math.max(0, Math.floor((value.total - 1) / pageSize) * pageSize),
+          );
+          return;
+        }
+        set(value);
+        setToday(dateKey(new Date()));
+        wait(false);
+      })
+      .catch(() => {
+        if (signal.aborted) return;
+        set(undefined);
+        wait(false);
+        setReadError("保存したグラフを読み込めませんでした。");
+      });
+    return () => controller.abort();
+  }, [selection, include, offset, refresh]);
+  const visible = loading ? undefined : result?.cards;
+  useEffect(() => {
+    const live = visible?.filter((c) => c.definition.source === "stream");
+    if (!live?.length || draft || busy) return;
+    const seen = versions.parse(live);
+    const controller = new AbortController();
+    const { signal } = controller;
+    let pending = false;
+    function poll() {
+      if (document.hidden || pending) return;
+      pending = true;
       setToday(dateKey(new Date()));
-      if (document.hidden) return;
-      void load()
-        .then((rows) => {
-          if (current) set(rows);
+      void request("changes", seen, signal)
+        .then((raw) => {
+          if (signal.aborted) return;
+          const changes = card.array().nullable().parse(raw);
+          setReadError("");
+          if (changes === null) {
+            reload();
+            return;
+          }
+          if (changes.length)
+            set(
+              (current) =>
+                current && {
+                  ...current,
+                  cards: current.cards.map(
+                    (c) => changes.find((change) => change.id === c.id) ?? c,
+                  ),
+                },
+            );
         })
         .catch(() => {
-          if (current) fail("保存結果の再取得に失敗しました。");
+          if (!signal.aborted) setReadError("速報の更新に失敗しました。");
+        })
+        .finally(() => {
+          pending = false;
         });
     }
-    const timer = setInterval(reload, 60000);
-    document.addEventListener("visibilitychange", reload);
+    const timer = setInterval(poll, 60000);
+    document.addEventListener("visibilitychange", poll);
     return () => {
-      current = false;
+      controller.abort();
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", reload);
+      document.removeEventListener("visibilitychange", poll);
     };
-  }, [streaming, draft, busy]);
-  const names = [...new Set(cards?.map((c) => c.definition.board))];
-  const board = names.includes(selected)
-    ? selected
-    : (names[0] ?? initial.board);
+  }, [visible, draft, busy]);
+  const names = [
+    ...new Set([
+      ...reports.map((r) => r.board),
+      ...(selection.board ? [selection.board] : []),
+      ...(result?.categories ?? []),
+    ]),
+  ];
+  const options = [
+    ...new Set([
+      ...selection.tags,
+      ...reports
+        .filter((r) => !selection.board || r.board === selection.board)
+        .flatMap((r) => r.tags),
+      ...(result?.autoTags ?? []),
+      ...(result?.tags ?? []),
+    ]),
+  ];
+  const parsedTags = tags.safeParse(
+    tagInput
+      .split(/[,、]/)
+      .map((t) => t.trim().replace(/^#+/, "").trim())
+      .filter(Boolean),
+  );
   function action(f: () => Promise<void>) {
     lock(true);
     fail("");
@@ -385,7 +477,8 @@ export function BI() {
       )
       .finally(() => lock(false));
   }
-  function open(d: Definition, c?: Card) {
+  function open(d: Definition, c?: Card, values = c?.tags ?? []) {
+    typeTags(values.join(", "));
     edit(d);
     keep(c);
     show(undefined);
@@ -393,11 +486,16 @@ export function BI() {
     window.scrollTo(0, 0);
   }
   async function run(k: z.infer<typeof key>) {
-    await request("run", key.parse(k));
-    set(await load());
+    try {
+      await request("run", key.parse(k));
+    } finally {
+      reload();
+    }
     log(undefined);
   }
   const valid = definition.safeParse(draft);
+  const rerun =
+    !previous || !valid.success || !sameQuery(previous.definition, valid.data);
   return (
     <div className="bi">
       <div className="line">
@@ -405,16 +503,73 @@ export function BI() {
         {!draft && (
           <button
             className="primary"
-            onClick={() => open({ ...initial, board })}
+            onClick={() =>
+              open({ ...initial, board: selection.board || initial.board })
+            }
           >
             ＋ グラフを追加
           </button>
         )}
       </div>
-      <p>BigQuery の保存結果 · 日本時間 · 欠測期間は集計対象外</p>
+
       {error && <p role="alert">{error}</p>}
+      {readError && !draft && <p role="alert">{readError}</p>}
       {draft ? (
         <fieldset disabled={busy}>
+          <div className="bi-fields bi-labels">
+            <label>
+              カテゴリー
+              <input
+                list="bi-categories"
+                value={draft.board}
+                onChange={(e) => edit({ ...draft, board: e.target.value })}
+              />
+            </label>
+            <datalist id="bi-categories">
+              {names.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+            <label>
+              タグ（カンマ区切り）
+              <input
+                value={tagInput}
+                placeholder="流入, 継続率"
+                onChange={(e) => typeTags(e.target.value)}
+              />
+            </label>
+          </div>
+          {parsedTags.success && (
+            <div className="bi-tags" role="group" aria-label="グラフのタグ">
+              {[...new Set([...parsedTags.data, ...(result?.tags ?? [])])].map(
+                (tag) => {
+                  const active = parsedTags.data.includes(tag);
+                  return (
+                    <button
+                      key={tag}
+                      aria-pressed={active}
+                      onClick={() =>
+                        typeTags(
+                          (active
+                            ? parsedTags.data.filter((t) => t !== tag)
+                            : [...parsedTags.data, tag]
+                          ).join(", "),
+                        )
+                      }
+                    >
+                      #{tag}
+                      {active && " ×"}
+                    </button>
+                  );
+                },
+              )}
+            </div>
+          )}
+          {!parsedTags.success && (
+            <p role="alert">
+              タグは 1 件 60 文字以内で 20 件まで指定できます。
+            </p>
+          )}
           <Editor
             draft={draft}
             change={(q) => {
@@ -442,23 +597,41 @@ export function BI() {
             </button>
             <button
               className="primary"
-              disabled={!valid.success}
+              disabled={!valid.success || !parsedTags.success}
               onClick={() =>
                 action(async () => {
-                  const saved = key.parse(
-                    await request("save", {
-                      definition: draft,
-                      previous: previous && key.parse(previous),
-                    }),
-                  );
-                  select(draft.board.trim());
+                  if (!valid.success || !parsedTags.success) return;
+                  const result = key
+                    .extend({
+                      needsRun: z.boolean(),
+                      offset: z.int().nonnegative(),
+                    })
+                    .parse(
+                      await request("save", {
+                        definition: valid.data,
+                        tags: parsedTags.data,
+                        previous: previous && key.parse(previous),
+                      }),
+                    );
+                  if (
+                    previous &&
+                    previous.definition.board === valid.data.board &&
+                    !selection.tags.length &&
+                    (previous.definition.source === "stream") ===
+                      (valid.data.source === "stream")
+                  ) {
+                    if (!result.needsRun) reload();
+                  } else {
+                    setInclude(true);
+                    choose({ board: valid.data.board, tags: [] });
+                    move(result.offset);
+                  }
                   edit(undefined);
-                  set(await load());
-                  await run(saved);
+                  if (result.needsRun) await run(result);
                 })
               }
             >
-              保存して実行
+              {rerun ? "保存して実行" : "保存（再集計なし）"}
             </button>
             <button onClick={() => edit(undefined)}>キャンセル</button>
           </div>
@@ -466,135 +639,167 @@ export function BI() {
         </fieldset>
       ) : (
         <>
-          {cards?.some(
-            (c) =>
-              c.definition.board === board && c.definition.source === "stream",
-          ) && (
-            <label className="bi-toggle">
-              <input
-                type="checkbox"
-                checked={include}
-                onChange={(e) => setInclude(e.target.checked)}
-              />{" "}
-              今日の速報を含む（暫定値）
-            </label>
-          )}
-          {names.length > 0 && (
-            <Choice
-              name="ボード"
-              choices={names.map((n) => [n, n])}
-              value={board}
-              onChange={select}
-            />
-          )}
-          {!cards && !error && <p>読み込み中…</p>}
-          {cards?.length === 0 && (
-            <p>グラフを追加するとボードが作成されます。</p>
+          <Library
+            selection={selection}
+            select={select}
+            follow={follow}
+            categories={names}
+            tags={options}
+            saved={JSON.stringify(selection) === JSON.stringify(saved)}
+            onSave={() => remember(selection)}
+          />
+          <div className="line">
+            {visible && (
+              <p>
+                保存グラフ {result?.total} 件 · 日本時間 · 欠測期間は集計対象外
+              </p>
+            )}
+            {result?.hasStream && (
+              <label className="bi-toggle">
+                <input
+                  type="checkbox"
+                  checked={include}
+                  onChange={(e) => {
+                    move(0);
+                    setInclude(e.target.checked);
+                  }}
+                />
+                今日の速報を含む（暫定値）
+              </label>
+            )}
+          </div>
+          {loading && !readError && <p>読み込み中…</p>}
+          {visible?.length === 0 && (
+            <p>この条件に合う保存グラフはありません。</p>
           )}
           <div className="bi-grid">
-            {cards
-              ?.filter(
-                (c) =>
-                  c.definition.board === board &&
-                  (include || c.definition.source !== "stream"),
-              )
-              .sort(
-                (a, b) =>
-                  Number(b.definition.source === "stream") -
-                  Number(a.definition.source === "stream"),
-              )
-              .map((c) => {
-                const d = c.definition;
-                return (
-                  <article
-                    key={c.id}
-                    className={d.chart === "number" ? "kpi" : ""}
-                  >
-                    <small>
-                      {sources[d.source].label} · {d.days} 日間
-                    </small>
-                    <h2>{d.title}</h2>
-                    {d.source === "stream" &&
-                    (c.result === null ||
-                      (c.through !== null && !c.through.startsWith(today))) ? (
-                      <p>本日のデータ待ち</p>
-                    ) : (
-                      c.result && <Plot rows={c.result} chart={d.chart} />
+            {visible?.map((c) => {
+              const d = c.definition;
+              return (
+                <article
+                  key={c.id}
+                  className={d.chart === "number" ? "kpi" : ""}
+                >
+                  <small>
+                    {d.board} · {sources[d.source].label} · {d.days} 日間
+                  </small>
+                  <h2>{d.title}</h2>
+                  {c.tags.length > 0 && (
+                    <div className="bi-card-tags">
+                      {c.tags.map((t) => (
+                        <span key={t}>#{t}</span>
+                      ))}
+                    </div>
+                  )}
+                  {d.source === "stream" &&
+                  (c.result === null ||
+                    (c.through !== null && !c.through.startsWith(today))) ? (
+                    <p>本日のデータ待ち</p>
+                  ) : (
+                    c.result && <Plot rows={c.result} chart={d.chart} />
+                  )}
+                  <footer>
+                    {c.through && <div>最終データ {c.through}</div>}
+                    {c.updated ? "取得 " + date(c.updated) : "未取得"} ·{" "}
+                    {d.frequency === 1440
+                      ? "毎日"
+                      : d.frequency
+                        ? d.frequency + " 分ごと"
+                        : "手動"}
+                    {c.failure && (
+                      <p role="alert">
+                        {c.attempted && date(c.attempted)} {c.failure}
+                      </p>
                     )}
-                    <footer>
-                      {c.through && <div>最終データ {c.through}</div>}
-                      {c.updated ? "取得 " + date(c.updated) : "未取得"} ·{" "}
-                      {d.frequency === 1440
-                        ? "毎日"
-                        : d.frequency
-                          ? d.frequency + " 分ごと"
-                          : "手動"}
-                      {c.failure && (
-                        <p role="alert">
-                          {c.attempted && date(c.attempted)} {c.failure}
-                        </p>
-                      )}
-                      <details>
-                        <summary>更新・編集・履歴</summary>
-                        <fieldset disabled={busy} className="bi-tools">
-                          <button
-                            disabled={c.running}
-                            onClick={() => action(() => run(c))}
-                          >
-                            {c.running ? "実行中" : "更新"}
-                          </button>
-                          <button onClick={() => open(d, c)}>編集</button>
-                          <button
-                            onClick={() =>
-                              open({ ...d, title: d.title + " のコピー" })
-                            }
-                          >
-                            複製
-                          </button>
-                          <button
-                            onClick={() =>
-                              action(async () =>
-                                log({
-                                  id: c.id,
-                                  list: runs.parse(
-                                    await request("history/" + c.id),
-                                  ),
-                                }),
-                              )
-                            }
-                          >
-                            履歴
-                          </button>
-                          <button
-                            onClick={() => {
-                              if (
-                                confirm(d.title + " と実行履歴を削除しますか？")
-                              )
-                                action(async () => {
-                                  await request("delete", key.parse(c));
-                                  set(await load());
-                                });
-                            }}
-                          >
-                            削除
-                          </button>
-                        </fieldset>
-                        {history?.id === c.id &&
-                          (history.list.length
-                            ? history.list.map((r) => (
-                                <div key={r.started}>
-                                  {date(r.started)} ·{" "}
-                                  {r.failure ??
-                                    r.rows + " 行 / " + format(r.bytes) + " B"}
-                                </div>
-                              ))
-                            : "履歴なし")}
-                      </details>
-                    </footer>
-                  </article>
-                );
-              })}
+                    <details>
+                      <summary>更新・編集・履歴</summary>
+                      <fieldset disabled={busy} className="bi-tools">
+                        <button
+                          disabled={c.running}
+                          onClick={() => action(() => run(c))}
+                        >
+                          {c.running ? "実行中" : "更新"}
+                        </button>
+                        <button onClick={() => open(d, c)}>編集</button>
+                        <button
+                          onClick={() =>
+                            open(
+                              { ...d, title: d.title + " のコピー" },
+                              undefined,
+                              c.tags,
+                            )
+                          }
+                        >
+                          複製
+                        </button>
+                        <button
+                          onClick={() =>
+                            action(async () =>
+                              log({
+                                id: c.id,
+                                list: runs.parse(
+                                  await request("history/" + c.id),
+                                ),
+                              }),
+                            )
+                          }
+                        >
+                          履歴
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (
+                              confirm(d.title + " と実行履歴を削除しますか？")
+                            )
+                              action(async () => {
+                                await request("delete", key.parse(c));
+                                reload();
+                              });
+                          }}
+                        >
+                          削除
+                        </button>
+                      </fieldset>
+                      {history?.id === c.id &&
+                        (history.list.length
+                          ? history.list.map((r) => (
+                              <div key={r.started}>
+                                {date(r.started)} ·{" "}
+                                {r.failure ??
+                                  r.rows + " 行 / " + format(r.bytes) + " B"}
+                              </div>
+                            ))
+                          : "履歴なし")}
+                    </details>
+                  </footer>
+                </article>
+              );
+            })}
           </div>
+          {result && result.total > pageSize && (
+            <div
+              className="bi-tools"
+              role="group"
+              aria-label="保存グラフのページ"
+            >
+              <button
+                disabled={loading || offset === 0}
+                onClick={() => move(offset - pageSize)}
+              >
+                前のページ
+              </button>
+              <span>
+                {offset + 1} 〜 {Math.min(offset + pageSize, result.total)} /{" "}
+                {result.total} 件
+              </span>
+              <button
+                disabled={loading || offset + pageSize >= result.total}
+                onClick={() => move(offset + pageSize)}
+              >
+                次のページ
+              </button>
+            </div>
+          )}
         </>
       )}
     </div>

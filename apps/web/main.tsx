@@ -1,6 +1,7 @@
 import { Social } from "./features/social/Social.tsx";
 import { SocialBoard } from "./features/social/SocialBoard.tsx";
 import { BI } from "./BI.tsx";
+import { readFilter } from "./features/bi/Library.tsx";
 import { Videos } from "./features/google/Videos.tsx";
 import { PageComparison } from "./features/sites/PageComparison.tsx";
 import { createRoot } from "react-dom/client";
@@ -32,17 +33,22 @@ function Dashboard() {
     const raw = sessionStorage.getItem("preview");
     return raw ? records.parse(JSON.parse(raw)) : null;
   });
-  const preview =
-    path === "/bi" && query.get("view") !== "imports"
-      ? null
-      : path === "/import" || path === "/connections"
-        ? null
-        : temporary;
-  const showBI = path === "/bi" && query.get("view") !== "imports";
-  const audience =
-    !preview && path === "/games" && query.get("gamesView") === "audience";
+  const [selection, select] = useState(readFilter);
+  const view = path === "/bi" ? query.get("view") : null;
+  const daily = view === "youtube" || view === "adsense";
+  const imports = view === "imports";
+  const settings = path === "/import" || path === "/connections";
+  const active = settings
+    ? "/connections"
+    : path === "/posts"
+      ? "/posts"
+      : "/bi";
+  const preview = imports ? temporary : null;
   const posts = preview ?? stored;
+  const audience = path === "/games" && query.get("gamesView") === "audience";
+  const needsRecords = (!preview && imports) || path === "/import";
   useEffect(() => {
+    if (!needsRecords || stored) return;
     async function load() {
       const response = await fetch("/api/publications", { redirect: "error" });
       if (!response.ok) throw Error();
@@ -50,7 +56,7 @@ function Dashboard() {
       setPosts(records.parse(value));
     }
     void load().catch(() => setError(true));
-  }, []);
+  }, [needsRecords, stored]);
   const videos =
     posts?.filter((p) => p.channel === "YouTube" && !p.url.includes("&lc=")) ??
     [];
@@ -73,17 +79,12 @@ function Dashboard() {
         <nav>
           {[
             ["/bi", "BI"],
-
-            ["/posts", "SNS・記事"],
-            ["/videos", "動画"],
-            ["/games", "ゲーム"],
-            ["/sites", "サイト"],
-            ["/connections", "連携"],
-            ["/import", "取り込み"],
+            ["/posts", "投稿管理"],
+            ["/connections", "設定"],
           ].map(([url, title]) => (
             <a
               key={url}
-              aria-current={path === url ? "page" : undefined}
+              aria-current={active === url ? "page" : undefined}
               href={url}
               onClick={follow}
             >
@@ -93,131 +94,111 @@ function Dashboard() {
         </nav>
       </header>
       <main id="main">
-        {showBI ? (
-          <>
-            <div className="bi">
-              <Choice
-                name="BI の表示"
-                choices={[
-                  ["board", "分析ボード"],
-                  ["social", "X 投稿"],
-                ]}
-                value={query.get("view") === "social" ? "social" : "board"}
-                onChange={(v) => filter("view", v)}
-              />
-            </div>
-            {query.get("view") === "social" ? <SocialBoard /> : <BI />}
-
-            <a className="primary" href="/bi?view=imports" onClick={follow}>
-              取り込み実績を見る
+        {settings && (
+          <div className="section-links">
+            <a
+              href="/connections"
+              aria-current={path === "/connections" ? "page" : undefined}
+              onClick={follow}
+            >
+              連携
             </a>
-          </>
-        ) : (
-          <>
-            {path === "/bi" && (
-              <a className="primary" href="/bi" onClick={follow}>
-                分析ボードに戻る
+            <a
+              href="/import"
+              aria-current={path === "/import" ? "page" : undefined}
+              onClick={follow}
+            >
+              CSV 取り込み
+            </a>
+          </div>
+        )}
+        {active === "/bi" &&
+          (path !== "/bi" || imports || daily || view === "social") && (
+            <div className="section-links">
+              <a href="/bi" onClick={follow}>
+                ← 分析ボードに戻る
               </a>
-            )}
-            {preview && (
-              <div className="line preview">
-                このタブで CSV を確認中
-                <button
-                  onClick={() => {
-                    sessionStorage.removeItem("preview");
-                    sessionStorage.removeItem("games");
-                    location.assign("/");
-                  }}
-                >
-                  確認を終了
-                </button>
-              </div>
-            )}
-            {!preview && path === "/games" && (
-              <>
-                <Choice
-                  name="ゲームの表示"
-                  choices={[
-                    ["activity", "行動"],
-                    ["audience", "DAU・再訪"],
-                  ]}
-                  value={audience ? "audience" : "activity"}
-                  onChange={(v) => filter("gamesView", v)}
-                />
-                {audience ? <Audience /> : <LiveStarts />}
-              </>
-            )}
-            {!preview &&
-              !audience &&
-              (path === "/sites" || path === "/games") && (
-                <PageComparison
-                  games={path === "/games"}
-                  query={query}
-                  filter={filter}
-                />
-              )}
-            {!preview && path === "/videos" && (
-              <Videos {...{ query, filter }} />
-            )}
-            <Analytics
-              visible={!preview && !audience && path === "/games"}
-              query={query}
-              filter={filter}
-            />
-            {!preview && path === "/posts" && <Social settings={false} />}
-            {!preview && path === "/sites" && (
-              <SiteEvents query={query} filter={filter} />
-            )}
-            {path === "/connections" ? (
-              <>
-                <Social settings />
-                <Connections query={query} />
-              </>
-            ) : error && !preview ? (
-              <p role="alert">
-                読み込めませんでした。<a href={path}>再読み込み</a>
-              </p>
-            ) : !posts ? (
-              <div className="loading" aria-label="読み込み中" />
-            ) : path === "/import" ? (
-              <Import existing={posts} />
-            ) : (
-              <>
-                {!audience && (path === "/bi" || path === "/games") && (
-                  <ImportedGames games={games} query={query} filter={filter} />
-                )}
-                {(path === "/bi" || path === "/posts") && (
-                  <Posts posts={other} title="SNS・記事" />
-                )}
-                {(path === "/bi" || path === "/videos") && (
-                  <Posts
-                    posts={videos}
-                    title={path === "/videos" ? "動画の取り込み記録" : "動画"}
-                  />
-                )}
-                {((path === "/videos" && preview && !videos.length) ||
-                  (path === "/posts" && !other.length) ||
-                  (path === "/games" && preview && !games.size)) && (
-                  <section className="empty">
-                    <h1>
-                      {path === "/games"
-                        ? "ゲーム別のプレイ状況"
-                        : "公開後の実績"}
-                    </h1>
-                    <p>
-                      {path === "/games"
-                        ? "実績の CSV からプレイ開始回数を比較できます。"
-                        : "公開記録と実績の CSV を選んでください。"}
-                    </p>
-                    <a className="primary" href="/import" onClick={follow}>
-                      CSV を取り込む
-                    </a>
-                  </section>
-                )}
-              </>
-            )}
+            </div>
+          )}
+        {daily && <Connections query={query} report={view} />}
+        {path === "/bi" &&
+          !imports &&
+          !daily &&
+          (view === "social" ? (
+            <SocialBoard />
+          ) : (
+            <BI selection={selection} select={select} follow={follow} />
+          ))}
+        {path === "/posts" && <Social settings={false} />}
+        {path === "/connections" && (
+          <>
+            <Social settings />
+            <Connections query={query} />
           </>
         )}
+        {path === "/videos" && <Videos query={query} filter={filter} />}
+        {path === "/games" && (
+          <>
+            <Choice
+              name="ゲームの表示"
+              choices={[
+                ["activity", "行動"],
+                ["audience", "DAU・再訪"],
+              ]}
+              value={audience ? "audience" : "activity"}
+              onChange={(v) => filter("gamesView", v)}
+            />
+            {audience ? <Audience /> : <LiveStarts />}
+          </>
+        )}
+        {!audience && (path === "/sites" || path === "/games") && (
+          <PageComparison
+            games={path === "/games"}
+            query={query}
+            filter={filter}
+          />
+        )}
+        {path === "/games" && (
+          <Analytics visible={!audience} query={query} filter={filter} />
+        )}
+        {path === "/sites" && <SiteEvents query={query} filter={filter} />}
+        {(imports || path === "/import") &&
+          (error && !preview ? (
+            <p role="alert">
+              読み込めませんでした。<a href={location.href}>再読み込み</a>
+            </p>
+          ) : !posts ? (
+            <div className="loading" aria-label="読み込み中" />
+          ) : !imports ? (
+            <Import existing={posts} />
+          ) : (
+            <>
+              <h1>取り込み実績</h1>
+              {preview && (
+                <div className="line preview">
+                  このタブで CSV を確認中
+                  <button
+                    onClick={() => {
+                      sessionStorage.removeItem("preview");
+                      sessionStorage.removeItem("games");
+                      location.assign("/bi");
+                    }}
+                  >
+                    確認を終了
+                  </button>
+                </div>
+              )}
+              <ImportedGames games={games} query={query} filter={filter} />
+              <Posts posts={other} title="SNS・記事" />
+              <Posts posts={videos} title="動画" />
+              {!posts.length && !games.size && (
+                <p>取り込み実績はありません。</p>
+              )}
+              <a className="primary" href="/import" onClick={follow}>
+                CSV を取り込む
+              </a>
+            </>
+          ))}
       </main>
     </>
   );
