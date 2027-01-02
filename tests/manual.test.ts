@@ -4,6 +4,14 @@ import { DatabaseSync } from "node:sqlite";
 import { migrations } from "../packages/db/migrations.ts";
 import { observations, importSql } from "../apps/import-history/convert.ts";
 import { mergeHistory } from "../apps/web/features/social/manual.ts";
+import { generateKeyPairSync } from "node:crypto";
+import {
+  Miniflare,
+  Response as WorkerResponse,
+  convertV4MiniflareOptions,
+} from "miniflare";
+import { workerModules } from "./workerModules.ts";
+import { applyTestMigrations } from "@business-console/db/testing";
 const head =
   "媒体,投稿 ID,確認日時,集計対象期間,累計または期間値,指標,値,単位,出典,備考\n";
 const id = "1800000000000000001";
@@ -57,4 +65,65 @@ void test("手動観測の再送は冪等で異なる値は拒否し取得対象
   assert.equal(db.prepare("select count(*) n from social_posts").get()?.n, 0);
   assert.equal(db.prepare("select count(*) n from social_samples").get()?.n, 0);
   db.close();
+});
+void test("Worker は転送先に実績を送らず完了後だけ複製済みにする", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  let redirect = true;
+  const calls: string[] = [];
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      compatibilityDate: "2026-12-01",
+      modules: await workerModules({
+        stdin: {
+          contents:
+            'import {archiveSocial} from "./apps/api/socialArchive.ts";export default {async fetch(r,env){try{await archiveSocial(env);return new Response("ok")}catch(e){return new Response(e.message)}}}',
+          resolveDir: process.cwd(),
+        },
+      }),
+      d1Databases: ["DB"],
+      bindings: {
+        SOCIAL_WRITER: JSON.stringify({
+          project_id: "demo",
+          client_email: "writer@example.com",
+          private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+        }),
+      },
+      outboundService: (req) => {
+        if (req.url === "https://oauth2.googleapis.com/token")
+          return WorkerResponse.json({ access_token: "example" });
+        calls.push(req.url);
+        return redirect
+          ? WorkerResponse.redirect("https://example.org/other", 307)
+          : WorkerResponse.json({ jobComplete: true, numDmlAffectedRows: "1" });
+      },
+    }),
+  );
+  try {
+    const db = await mf.getD1Database("DB");
+    await applyTestMigrations(db);
+    await db
+      .prepare(
+        "INSERT INTO social_accounts(account,name,organization,channel,user,credential,expires) VALUES('demo','sample','org','ch','1','fake','2028-01-01')",
+      )
+      .run();
+    await db
+      .prepare(
+        "INSERT INTO social_manual(account,post_id,published,at,source,resolution,valuesJson,imported) VALUES('demo','123',1,2,'x_public','minute','{}',3)",
+      )
+      .run();
+    const tick = async () =>
+      (await mf.dispatchFetch("https://example.org/")).text();
+    assert.equal(await tick(), "Social archive HTTP 307");
+    redirect = false;
+    assert.equal(await tick(), "ok");
+    assert.equal(await tick(), "ok");
+    assert.deepEqual(
+      calls,
+      Array(2).fill(
+        "https://bigquery.googleapis.com/bigquery/v2/projects/demo/queries",
+      ),
+    );
+  } finally {
+    await mf.dispose();
+  }
 });

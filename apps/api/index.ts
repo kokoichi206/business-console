@@ -48,11 +48,13 @@ export default {
   async scheduled(event: { cron: string }, env: Bindings) {
     if (event.cron === "37 */6 * * *") return syncGoogle(env);
     if (event.cron === "6,21,36,51 * * * *") {
-      await Promise.all([
+      const tasks = await Promise.allSettled([
         scheduleBI(env),
         archiveSocial(env),
         env.ANALYTICS ? sample(env, "bite") : undefined,
       ]);
+      for (const task of tasks)
+        if (task.status === "rejected") throw task.reason;
       return;
     }
     if (!env.ANALYTICS) {

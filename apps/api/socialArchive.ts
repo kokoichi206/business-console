@@ -109,7 +109,7 @@ export async function archiveSocial(env: Bindings) {
           "/queries",
         {
           method: "POST",
-          redirect: "error",
+          redirect: "manual",
           headers: {
             "Content-Type": "application/json",
             Authorization: "Bearer " + token,
