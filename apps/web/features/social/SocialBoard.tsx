@@ -12,11 +12,13 @@ function Comparisons({ account }: { account: string }) {
   const [posts, setPosts] = useState<Publication[]>([]);
   const [selected, select] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
-  const [more, setMore] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [failed, fail] = useState(false);
+  const [page, setPage] = useState<"loading" | "more" | "end" | "error">(
+    "loading",
+  );
+  const [reportFailed, failReport] = useState(false);
   const [reports, setReports] = useState<Report[]>();
   useEffect(() => {
+    if (page !== "loading") return;
     let active = true;
     void socialPosts(account, offset)
       .then((rows) => {
@@ -30,17 +32,18 @@ function Comparisons({ account }: { account: string }) {
             (p) => !prev.some((q) => q.external_key === p.external_key),
           ),
         ]);
-        if (!offset) select(published.slice(0, 3).map((p) => p.external_key));
-        setMore(rows.length === 50);
-        setLoading(false);
+        if (!posts.length)
+          select(published.slice(0, 3).map((p) => p.external_key));
+        setOffset(offset + rows.length);
+        setPage(rows.length === 50 ? "more" : "end");
       })
       .catch(() => {
-        if (active) fail(true);
+        if (active) setPage("error");
       });
     return () => {
       active = false;
     };
-  }, [account, offset]);
+  }, [account, offset, page, posts.length]);
   useEffect(() => {
     let active = true;
     void Promise.all(selected.map((key) => socialReport(account, key)))
@@ -48,13 +51,13 @@ function Comparisons({ account }: { account: string }) {
         if (active) setReports(rows);
       })
       .catch(() => {
-        if (active) fail(true);
+        if (active) failReport(true);
       });
     return () => {
       active = false;
     };
   }, [account, selected]);
-  if (failed)
+  if (reportFailed)
     return (
       <p role="alert">投稿の読み込みに失敗しました。再読み込みしてください。</p>
     );
@@ -94,23 +97,27 @@ function Comparisons({ account }: { account: string }) {
           })}
         </details>
       )}
-      {more && (
-        <button
-          disabled={loading}
-          onClick={() => {
-            setLoading(true);
-            setOffset(offset + 50);
-          }}
-        >
-          次の 50 件も読み込む
-        </button>
-      )}
-      {loading && !posts.length ? (
-        <p>投稿を読み込み中…</p>
-      ) : !posts.length ? (
-        <p>
-          公開済みの投稿がありません。<a href="/posts">投稿を管理</a>
+      {page === "error" && (
+        <p role="alert">
+          投稿一覧を読み込めませんでした。
+          <button onClick={() => setPage("loading")}>再試行</button>
         </p>
+      )}
+      {page === "loading" && <p role="status">投稿を読み込み中…</p>}
+      {page === "more" && (
+        <>
+          {!posts.length && <p>ここまでの一覧に公開済みの投稿はありません。</p>}
+          <button onClick={() => setPage("loading")}>
+            次の 50 件も読み込む
+          </button>
+        </>
+      )}
+      {!posts.length ? (
+        page === "end" && (
+          <p>
+            公開済みの投稿がありません。<a href="/posts">投稿を管理</a>
+          </p>
+        )
       ) : !selected.length ? (
         <p>比較する投稿を選んでください。</p>
       ) : (
