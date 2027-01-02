@@ -181,3 +181,20 @@ export function socialUsage(db: D1Database, month: number) {
     .where(gte(samples.at, month))
     .get();
 }
+
+// 同じ更新トークンの並行使用と、再連携後に古い認証情報が復活するのを防ぐ。
+export function replaceXCredential(
+  db: D1Database,
+  account: string,
+  expected: string,
+  credential: string,
+) {
+  return drizzle(db)
+    .update(accounts)
+    .set({ xCredential: credential })
+    .where(
+      and(eq(accounts.account, account), eq(accounts.xCredential, expected)),
+    )
+    .returning({ account: accounts.account })
+    .get();
+}

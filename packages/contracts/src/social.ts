@@ -37,12 +37,6 @@ export const binding = channel.extend({
   token: key,
   expires: z.iso.date(),
 });
-export const xAuth = z.strictObject({
-  consumer: key,
-  consumerSecret: key,
-  token: key,
-  tokenSecret: key,
-});
 export const permission = z.strictObject({
   account: alias,
   publish: z.boolean(),

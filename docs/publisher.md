@@ -47,7 +47,7 @@ Buffer キーと X の認証情報は共通名とサービスを指定して暗�
 ## X の実績を取得する
 
 1. [X Developer Console](https://console.x.com/) で投稿先本人が所有するアプリを用意します。[料金と上限](https://docs.x.com/x-api/getting-started/pricing)を確認し、支出上限を設定します。重複課金の除外は保証されません。Console の月間観測件数は UTC 月単位の成功・失敗の記録数です。請求額の上限は X 側で管理します。
-2. 「連携」の「X の読み取り用認証を設定」に、読み取り権限の [OAuth 1.0a](https://docs.x.com/fundamentals/authentication/overview) の API Key、API Key Secret、Access Token、Access Token Secret を入力します。保存時に定期取得は停止します。
+2. X の Apps で対象アプリの User authentication settings を開き、Web app（Confidential client）を選びます。Callback URI に「連携」で表示する `https://<Console のホスト>/api/social/x/callback`、Website URL にアプリのサイトを登録します。「X の読み取り用認証を設定」に [OAuth 2.0](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code) の Client ID と Client Secret を入力して認証します。権限は `tweet.read`、`users.read`、`offline.access` です。本人確認のために `GET /2/users/me` を 1 回呼びます（従量課金）。Buffer の投稿先とユーザー ID が一致した場合だけ接続を保存し、定期取得を停止します。月間観測件数に本人確認は含みません。
 3. 「SNS・記事」の「公開済みの投稿を登録」に管理キーと X 投稿 ID を入力し「登録して取得（従量課金）」を押します。「要確認」または「公開未確認」の予約に公開済みの ID を紐付ける場合は同じ管理キーを使います。取得結果と X 側の利用明細を確認します。
 4. 継続する場合は「連携」で「X の定期取得を有効にする（従量課金）」を選び「権限を保存」を押します。停止するときはチェックを外して保存します。
 

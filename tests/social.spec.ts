@@ -188,3 +188,59 @@ test("本人がチャンネルを選び日本時間で予約して取り消す",
   await page.getByRole("button", { name: "予約を取り消す" }).click();
   await expect(page.getByText("取消済み")).toBeVisible();
 });
+
+test("X の読み取り認証は本人だけが開始できて支払いが必要な場合は案内を表示する", async ({
+  page,
+  request,
+}) => {
+  const account = "sample";
+  const auth = { clientId: "test-app", clientSecret: "test-secret" };
+  const data = { account, auth };
+  for (const role of ["agent", "publisher", "owner"]) {
+    const headers = {
+      "Cf-Access-Jwt-Assertion": role,
+      Origin:
+        role === "owner" ? "https://example.org" : "http://127.0.0.1:8791",
+    };
+    expect(
+      (await request.post("/api/social/x", { headers, data })).status(),
+    ).toBe(403);
+  }
+  await page.route("**/api/social/accounts", (route) =>
+    route.fulfill({
+      json: [
+        {
+          account,
+          name: "example",
+          expires: "2099-12-31",
+          publish: false,
+          connected: false,
+          collect: false,
+        },
+      ],
+    }),
+  );
+  await page.route("**/api/social/x", async (route) => {
+    expect(route.request().postDataJSON()).toEqual(data);
+    await route.fulfill({
+      json: { url: "https://x.com/i/oauth2/authorize?client_id=test-app" },
+    });
+  });
+  await page.route(
+    "https://x.com/i/oauth2/authorize?client_id=test-app",
+    (route) => route.fulfill({ body: "認証テスト" }),
+  );
+  await page.goto("/connections?x=credits");
+  await expect(
+    page.getByText("本人確認に必要な X API クレジットが不足しています。"),
+  ).toBeVisible();
+  await page.getByText("X の読み取り用認証を設定").click();
+  await page.getByLabel("Client ID").fill(auth.clientId);
+  await page.getByLabel("Client Secret").fill(auth.clientSecret);
+  await page
+    .getByRole("button", { name: "X で認証して本人確認（従量課金）" })
+    .click();
+  await expect(page).toHaveURL(
+    "https://x.com/i/oauth2/authorize?client_id=test-app",
+  );
+});

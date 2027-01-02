@@ -1,3 +1,4 @@
+import { xConnection } from "./xConnection.ts";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
@@ -11,7 +12,6 @@ import {
   publication,
   schedule,
   track,
-  xAuth,
 } from "@business-console/contracts/social";
 import {
   bindSocial,
@@ -86,20 +86,7 @@ settings.post("/permissions", async (c) => {
   await configureSocial(c.env.DB, account, values);
   return c.json({ account });
 });
-settings.post("/x", async (c) => {
-  const raw: unknown = await c.req.json();
-  const { account, auth } = z
-    .strictObject({ account: alias, auth: xAuth.nullable() })
-    .parse(raw);
-  const a = await socialAccount(c.env.DB, account);
-  if (!a || (auth && !auth.token.startsWith(a.user + "-")))
-    return c.body(null, 409);
-  await configureSocial(c.env.DB, account, {
-    xCredential: auth ? await protect(c.env, account, "x", auth) : null,
-    collect: false,
-  });
-  return c.json({ account });
-});
+settings.route("/x", xConnection);
 settings.get("/usage", async (c) => {
   const now = new Date();
   return c.json(

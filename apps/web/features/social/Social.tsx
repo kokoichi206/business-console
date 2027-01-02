@@ -137,9 +137,14 @@ function Setup({ run, accounts }: { run: Submit; accounts: Info[] }) {
             <details>
               <summary>X の読み取り用認証を設定</summary>
               <p>
-                本人のアプリで発行した OAuth 1.0a
-                の値を登録します。保存時に定期取得は停止します。保存だけでは API
-                を呼びません。
+                X Developer Console で Web App を選び、コールバック URL に{" "}
+                <code>{location.origin}/api/social/x/callback</code>{" "}
+                を登録します。OAuth 2.0 の Client ID と Client Secret
+                を入力してください。
+              </p>
+              <p>
+                X で許可すると本人確認のために X API を 1
+                回呼びます（従量課金）。接続後の定期取得は停止しています。
               </p>
               <form
                 autoComplete="off"
@@ -148,17 +153,23 @@ function Setup({ run, accounts }: { run: Submit; accounts: Info[] }) {
                   const form = e.currentTarget,
                     auth = Object.fromEntries(new FormData(form));
                   run(async () => {
-                    await request("x", { account, auth });
+                    const result = z
+                      .object({
+                        url: z.url({
+                          protocol: /^https$/,
+                          hostname: /^x\.com$/,
+                        }),
+                      })
+                      .parse(await request("x", { account, auth }));
                     form.reset();
-                    return "X の認証情報を保存しました。実際の取得は「SNS・記事」から確認できます。";
+                    location.assign(result.url);
+                    return "X の認証画面に移動します。";
                   });
                 }}
               >
                 {Object.entries({
-                  consumer: "API Key",
-                  consumerSecret: "API Key Secret",
-                  token: "Access Token",
-                  tokenSecret: "Access Token Secret",
+                  clientId: "Client ID",
+                  clientSecret: "Client Secret",
                 }).map(([name, label]) => (
                   <label key={name}>
                     {label}
@@ -170,7 +181,7 @@ function Setup({ run, accounts }: { run: Submit; accounts: Info[] }) {
                     />
                   </label>
                 ))}
-                <button>認証情報を保存</button>
+                <button>X で認証して本人確認（従量課金）</button>
                 {a.connected && (
                   <button
                     type="button"
@@ -487,7 +498,21 @@ function Feed({
 export function Social({ settings }: { settings: boolean }) {
   const [accounts, setAccounts] = useState<Info[]>();
   const [selected, select] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(() => {
+    if (!settings) return "";
+    switch (new URLSearchParams(location.search).get("x")) {
+      case "connected":
+        return "X と連携しました。定期取得は停止中です。";
+      case "credits":
+        return "本人確認に必要な X API クレジットが不足しています。";
+      case "mismatch":
+        return "X のアカウントが Buffer の投稿先と一致しません。連携を変更しませんでした。";
+      case "failed":
+        return "X との連携に失敗しました。アプリ設定と認証を確認してください。";
+      default:
+        return "";
+    }
+  });
   const [busy, setBusy] = useState(false);
   const [revision, bump] = useState(0);
   useEffect(() => {

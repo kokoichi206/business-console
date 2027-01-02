@@ -1,56 +1,6 @@
 import { z } from "zod";
-import type { xAuth } from "@business-console/contracts/social";
 import { counts, xId } from "@business-console/contracts/social";
 
-const encode = (s: string) =>
-  encodeURIComponent(s).replace(
-    /[!'()*]/g,
-    (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase(),
-  );
-const bytes = new TextEncoder();
-export async function authorization(
-  auth: z.infer<typeof xAuth>,
-  url: URL,
-  nonce: string,
-  now: number,
-) {
-  const params = {
-    oauth_consumer_key: auth.consumer,
-    oauth_nonce: nonce,
-    oauth_signature_method: "HMAC-SHA1",
-    oauth_timestamp: String(Math.floor(now / 1000)),
-    oauth_token: auth.token,
-    oauth_version: "1.0",
-  };
-  const values = [...url.searchParams, ...Object.entries(params)]
-    .map(([k, v]) => encode(k) + "=" + encode(v))
-    .sort()
-    .join("&");
-  const message = ["GET", url.origin + url.pathname, values]
-    .map(encode)
-    .join("&");
-  const key = await crypto.subtle.importKey(
-    "raw",
-    bytes.encode(encode(auth.consumerSecret) + "&" + encode(auth.tokenSecret)),
-    { name: "HMAC", hash: "SHA-1" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign(
-    "HMAC",
-    key,
-    bytes.encode(message),
-  );
-  const oauth_signature = btoa(
-    String.fromCharCode(...new Uint8Array(signature)),
-  );
-  return (
-    "OAuth " +
-    Object.entries({ ...params, oauth_signature })
-      .map(([k, v]) => k + '="' + encode(v) + '"')
-      .join(", ")
-  );
-}
 const minute = 60000,
   day = 1440 * minute;
 export function nextRead(published: number, now: number) {
@@ -72,7 +22,7 @@ export function nextRead(published: number, now: number) {
 }
 export class ReadError extends Error {}
 export async function readX(
-  auth: z.infer<typeof xAuth>,
+  token: string,
   user: string,
   id: string,
   published: number | null,
@@ -91,7 +41,7 @@ export async function readX(
   );
   const response = await fetch(url, {
     headers: {
-      Authorization: await authorization(auth, url, crypto.randomUUID(), now),
+      Authorization: "Bearer " + token,
     },
     redirect: "manual",
     signal: AbortSignal.timeout(15000),

@@ -6,7 +6,8 @@ import {
   type SocialPost,
 } from "@business-console/db";
 import type { Bindings } from "./app.ts";
-import { bufferKey, xKeys } from "./socialAuth.ts";
+import { xAccess } from "./xConnection.ts";
+import { bufferKey } from "./socialAuth.ts";
 import { reservation } from "./buffer.ts";
 import { nextRead, ReadError, readX } from "./xMetrics.ts";
 
@@ -60,20 +61,20 @@ export async function observe(
   a: SocialAccount,
   p: SocialPost,
   now: number,
+  access: () => Promise<string> = () => xAccess(env, a),
 ) {
   if (!p.post_id) throw Error("Missing X ID");
   let reading;
   try {
-    reading = await readX(
-      await xKeys(env, a),
-      a.user,
-      p.post_id,
-      p.published,
-      now,
-    );
+    reading = await readX(await access(), a.user, p.post_id, p.published, now);
   } catch (error) {
     const reason = error instanceof ReadError ? error.message : "X 取得失敗";
-    const stop = ["X HTTP 401", "X HTTP 402", "X HTTP 403"].includes(reason);
+    const stop = [
+      "X 再認証が必要です",
+      "X HTTP 401",
+      "X HTTP 402",
+      "X HTTP 403",
+    ].includes(reason);
     if (stop) await configureSocial(env.DB, a.account, { collect: false });
     const backoff = retry(p, now);
     return changeSocial(
@@ -102,6 +103,7 @@ async function syncPost(
   a: SocialAccount,
   row: SocialPost,
   now: number,
+  access: () => Promise<string>,
 ) {
   if (row.status === "submitting" || row.status === "canceling") {
     await changeSocial(env.DB, row, {
@@ -125,15 +127,25 @@ async function syncPost(
       return;
     }
     if (updated?.status === "published" && a.collect) {
-      await observe(env, a, updated, now);
+      await observe(env, a, updated, now, access);
     }
-  } else if (a.collect) await observe(env, a, p, now);
+  } else if (a.collect) await observe(env, a, p, now, access);
 }
 export async function syncSocial(env: Bindings, now = Date.now()) {
   if (!env.SOCIAL_KEY) return;
   const rows = await dueSocial(env.DB, now);
+  const tokens = new Map<string, Promise<string>>();
+  function access(a: SocialAccount) {
+    const pending = tokens.get(a.account);
+    if (pending) return pending;
+    const token = xAccess(env, a);
+    tokens.set(a.account, token);
+    return token;
+  }
   const results = await Promise.allSettled(
-    rows.map(({ post, account }) => syncPost(env, account, post, now)),
+    rows.map(({ post, account }) =>
+      syncPost(env, account, post, now, () => access(account)),
+    ),
   );
   if (results.some((r) => r.status === "rejected"))
     throw Error("Social sync failed");
