@@ -1,3 +1,10 @@
+import { generateKeyPairSync } from "node:crypto";
+import {
+  Miniflare,
+  Response as WorkerResponse,
+  convertV4MiniflareOptions,
+} from "miniflare";
+import { workerModules } from "./workerModules.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { bigQueryChart } from "../apps/api/warehouse.ts";
@@ -84,4 +91,80 @@ void test("BigQuery では検査した SELECT と処理上限をそのまま実�
     assert.deepEqual(data, [{ label: "合計", value: 42 }]);
   }
   assert.equal(probe.mock.callCount(), 8);
+});
+
+void test("Worker の本人用プレビューで BigQuery の検査と実行に成功し転送先へ認証を渡さない", async () => {
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const reader = {
+    ...cfg,
+    email: "reader@example.com",
+    host: "example.org",
+    first: "2026-01-01",
+    key: privateKey.export({ type: "pkcs8", format: "pem" }),
+  };
+  const paths: string[] = [];
+  let redirect = false;
+  const mf = new Miniflare(
+    convertV4MiniflareOptions({
+      compatibilityDate: "2026-12-01",
+      modules: await workerModules({ entryPoints: ["tests/local.ts"] }),
+      bindings: { BI_READER: JSON.stringify(reader) },
+      outboundService: (req) => {
+        const url = new URL(req.url);
+        paths.push(url.pathname);
+        if (url.href === "https://oauth2.googleapis.com/token")
+          return WorkerResponse.json({ access_token: "example" });
+        assert.equal(url.host, "bigquery.googleapis.com");
+        if (url.pathname.endsWith("/jobs")) {
+          if (redirect)
+            return WorkerResponse.redirect("https://example.org/other", 307);
+          return WorkerResponse.json({ statistics: { query: checked } });
+        }
+        return WorkerResponse.json({
+          jobComplete: true,
+          totalRows: "1",
+          totalBytesProcessed: "0",
+          rows: [{ f: [{ v: "42" }] }],
+        });
+      },
+    }),
+  );
+  try {
+    const preview = () =>
+      mf.dispatchFetch("https://example.org/api/bi/preview", {
+        method: "POST",
+        headers: {
+          Origin: "https://example.org",
+          "Content-Type": "application/json",
+          "Cf-Access-Jwt-Assertion": "owner",
+        },
+        body: JSON.stringify({
+          source: "bigquery",
+          board: "試験",
+          title: "集計",
+          chart: "number",
+          frequency: 0,
+          sql: "SELECT 42",
+        }),
+      });
+    const result = await preview();
+    assert.equal(result.status, 200);
+    const chart: unknown = await result.json();
+    assert.deepEqual(chart, {
+      data: [{ label: "合計", value: 42 }],
+      through: null,
+      bytes: 0,
+    });
+    redirect = true;
+    assert.equal((await preview()).status, 422);
+    assert.deepEqual(paths, [
+      "/token",
+      "/bigquery/v2/projects/demo/jobs",
+      "/bigquery/v2/projects/demo/queries",
+      "/token",
+      "/bigquery/v2/projects/demo/jobs",
+    ]);
+  } finally {
+    await mf.dispose();
+  }
 });
