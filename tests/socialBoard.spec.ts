@@ -238,3 +238,75 @@ test("未公開だけのページから最初の公開済み投稿を選び、�
   await expect(value).toHaveText("0.00%");
   expect(offsets).toEqual([0, 50, 100, 100]);
 });
+test("手動観測は本人用 BI だけで概算とクリック率を区別する", async ({
+  page,
+  request,
+}) => {
+  expect(
+    (
+      await request.get("/api/bi/social-history?account=demo", {
+        headers: { "Cf-Access-Jwt-Assertion": "publisher" },
+      })
+    ).status(),
+  ).toBe(403);
+  await page.route("**/api/social/accounts", (r) =>
+    r.fulfill({
+      json: [
+        {
+          account: "demo",
+          name: "Demo",
+          publish: false,
+          collect: true,
+          connected: true,
+          expires: "2028-01-01",
+        },
+      ],
+    }),
+  );
+  await page.route("**/api/social/posts?*", (r) => r.fulfill({ json: [] }));
+  const published = Date.parse("2026-10-01T01:00:00Z");
+  await page.route("**/api/bi/social-history?*", (r) =>
+    r.fulfill({
+      json: [
+        {
+          post_id: "123",
+          published,
+          at: published + 3600000,
+          source: "x_analytics",
+          resolution: "minute",
+          values: {
+            impression_count: {
+              value: 1200,
+              raw: "1.2K",
+              precision: "rounded",
+              unit: "回",
+            },
+            url_link_clicks: {
+              value: 12,
+              raw: "12",
+              precision: "exact",
+              unit: "回",
+            },
+          },
+        },
+      ],
+    }),
+  );
+  await page.goto("/bi?view=social");
+  await page.getByText(/比較する投稿を選ぶ/).click();
+  await page
+    .getByText(/過去の投稿 · 123/)
+    .first()
+    .click();
+  await expect(
+    page.getByText("≈ 1,200", { exact: true }).first(),
+  ).toBeVisible();
+  await page
+    .getByRole("combobox", { name: "指標", exact: true })
+    .selectOption("ctr");
+  await expect(
+    page.getByText("≈ 1.00%", { exact: true }).first(),
+  ).toBeVisible();
+  await page.getByLabel("手動観測を含む").uncheck();
+  await expect(page.getByText("≈ 1.00%", { exact: true })).toHaveCount(0);
+});

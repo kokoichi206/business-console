@@ -223,8 +223,7 @@ const response = z.object({
     )
     .default([]),
 });
-export async function warehouse(raw: string) {
-  const cfg = credential.parse(JSON.parse(raw));
+export async function bigQueryToken(cfg: { email: string; key: string }) {
   const aud = "https://oauth2.googleapis.com/token";
   const assertion = await new SignJWT({
     scope: "https://www.googleapis.com/auth/bigquery",
@@ -244,6 +243,11 @@ export async function warehouse(raw: string) {
       }),
     ),
   ).access_token;
+  return token;
+}
+export async function warehouse(raw: string) {
+  const cfg = credential.parse(JSON.parse(raw));
+  const token = await bigQueryToken(cfg);
   const base =
     "https://bigquery.googleapis.com/bigquery/v2/projects/" + cfg.project;
   async function execute(

@@ -1,3 +1,5 @@
+import { manualHistory } from "@business-console/db";
+import { alias } from "@business-console/contracts/social";
 import { alignSeries } from "./timeline.ts";
 import { ChartError } from "./chartSql.ts";
 import { Hono } from "hono";
@@ -27,6 +29,11 @@ import { warehouse, WaitingForExport } from "./warehouse.ts";
 
 const key = z.object({ id: z.uuid(), revision: z.uuid() });
 export const bi = new Hono<{ Bindings: Bindings }>();
+bi.get("/social-history", async (c) => {
+  const account = alias.safeParse(c.req.query("account"));
+  if (!account.success) return c.body(null, 400);
+  return c.json(await manualHistory(c.env.DB, account.data));
+});
 bi.get("/cards", async (c) =>
   c.json(
     await boardPage(c.env.DB, {

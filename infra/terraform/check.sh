@@ -21,3 +21,7 @@ mkdir "$work/bi"
 cp bi/.terraform.lock.hcl bi/*.tf "$work/bi/"
 terraform -chdir="$work/bi" init -backend=false -input=false -lockfile=readonly
 terraform -chdir="$work/bi" validate
+mkdir "$work/social"
+cp social/.terraform.lock.hcl social/*.tf "$work/social/"
+terraform -chdir="$work/social" init -backend=false -input=false -lockfile=readonly
+terraform -chdir="$work/social" validate

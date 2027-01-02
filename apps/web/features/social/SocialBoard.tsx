@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import type { Publication } from "@business-console/contracts/social";
+import { loadManual, historicalPosts, mergeHistory } from "./manual.ts";
+import type {
+  ManualRecord,
+  Publication,
+} from "@business-console/contracts/social";
 import { socialAccounts, socialPosts, socialReport } from "./socialApi.ts";
 import { date } from "./History.tsx";
 import { PostTrends } from "./PostTrends.tsx";
@@ -9,7 +13,25 @@ type Report = Awaited<ReturnType<typeof socialReport>>;
 const limit = 4;
 
 function Comparisons({ account }: { account: string }) {
-  const [posts, setPosts] = useState<Publication[]>([]);
+  const [manual, setManual] = useState<ManualRecord[]>([]);
+  const [manualFailed, failManual] = useState(false);
+  const [include, setInclude] = useState(true);
+  useEffect(() => {
+    let active = true;
+    void loadManual(account)
+      .then((rows) => {
+        if (active) setManual(rows);
+      })
+      .catch(() => {
+        if (active) failManual(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [account]);
+  const [apiPosts, setPosts] = useState<Publication[]>([]);
+  const extras = historicalPosts(account, manual, apiPosts);
+  const posts = [...apiPosts, ...extras];
   const [selected, select] = useState<string[]>([]);
   const [offset, setOffset] = useState(0);
   const [page, setPage] = useState<"loading" | "more" | "end" | "error">(
@@ -32,7 +54,7 @@ function Comparisons({ account }: { account: string }) {
             (p) => !prev.some((q) => q.external_key === p.external_key),
           ),
         ]);
-        if (!posts.length)
+        if (!apiPosts.length)
           select(published.slice(0, 3).map((p) => p.external_key));
         setOffset(offset + rows.length);
         setPage(rows.length === 50 ? "more" : "end");
@@ -43,10 +65,19 @@ function Comparisons({ account }: { account: string }) {
     return () => {
       active = false;
     };
-  }, [account, offset, page, posts.length]);
+  }, [account, offset, page, apiPosts.length]);
   useEffect(() => {
     let active = true;
-    void Promise.all(selected.map((key) => socialReport(account, key)))
+    void Promise.all(
+      selected.map((key) => {
+        if (!key.startsWith("~")) return socialReport(account, key);
+        const post = historicalPosts(account, manual, []).find(
+          (p) => p.external_key === key,
+        );
+        if (!post) throw Error("Missing observation");
+        return Promise.resolve({ post, samples: [] });
+      }),
+    )
       .then((rows) => {
         if (active) setReports(rows);
       })
@@ -56,13 +87,32 @@ function Comparisons({ account }: { account: string }) {
     return () => {
       active = false;
     };
-  }, [account, selected]);
+  }, [account, selected, manual]);
   if (reportFailed)
     return (
       <p role="alert">投稿の読み込みに失敗しました。再読み込みしてください。</p>
     );
   return (
     <>
+      {manualFailed && (
+        <p role="alert">手動の観測記録を読み込めませんでした。</p>
+      )}
+      {manual.length > 0 && (
+        <>
+          <label>
+            <input
+              type="checkbox"
+              checked={include}
+              onChange={(e) => setInclude(e.target.checked)}
+            />{" "}
+            手動観測を含む
+          </label>
+          <p>
+            ≈ は概算値です。過去の投稿の公開時刻は投稿 ID
+            からの推定です。時刻が時間帯しか分からない記録は比較から除外します。
+          </p>
+        </>
+      )}
       {posts.length > 0 && (
         <details className="post-picker">
           <summary>
@@ -121,7 +171,16 @@ function Comparisons({ account }: { account: string }) {
       ) : !selected.length ? (
         <p>比較する投稿を選んでください。</p>
       ) : (
-        <PostTrends reports={reports} />
+        <PostTrends
+          reports={
+            include
+              ? reports?.map((r) => ({
+                  ...r,
+                  samples: mergeHistory(r.samples, manual, r.post.post_id),
+                }))
+              : reports
+          }
+        />
       )}
     </>
   );

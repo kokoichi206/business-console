@@ -1,3 +1,4 @@
+import type { Observation } from "./manual.ts";
 import { z } from "zod";
 import { useState } from "react";
 import {
@@ -75,7 +76,25 @@ type Point = {
   value: number;
   series: number;
   start: boolean;
+  mark: string;
+  source: string;
 };
+function mark(row: Observation | undefined, metric: Metric) {
+  return row?.rounded?.some((k) =>
+    metric === "ctr"
+      ? k === "impression_count" || k === "url_link_clicks"
+      : k === metric,
+  )
+    ? "≈ "
+    : "";
+}
+function source(row: Observation) {
+  return row.manual === "x_public"
+    ? "公開画面"
+    : row.manual
+      ? "管理画面"
+      : "API";
+}
 function pointsFor(
   { post, samples }: Series,
   series: number,
@@ -91,7 +110,15 @@ function pointsFor(
     if (delta > end) break;
     const value = measure(row, metric);
     if (value !== null)
-      points.push({ delta, at: row.at, value, series, start });
+      points.push({
+        delta,
+        at: row.at,
+        value,
+        series,
+        start,
+        mark: mark(row, metric),
+        source: source(row),
+      });
     start = value === null;
   }
   return points;
@@ -131,7 +158,10 @@ function Timeline({
     "後 · " +
     date(current.at) +
     " · " +
-    format(current.value, metric);
+    current.mark +
+    format(current.value, metric) +
+    " · " +
+    current.source;
   return (
     <>
       <div className="trend-frame">
@@ -203,7 +233,8 @@ function Timeline({
                 cx={x(p) + "%"}
                 cy={y(p) + "%"}
                 r={points.length > 100 ? 1.8 : 3.5}
-                fill={colors[p.series]}
+                stroke={colors[p.series]}
+                fill={p.mark ? "var(--bg)" : colors[p.series]}
               />
             ))}
             <line
@@ -289,7 +320,10 @@ export function PostTrends({ reports }: { reports: Series[] | undefined }) {
               <div key={post.external_key}>
                 <div className="line">
                   {badge(i)}
-                  <strong>{format(last?.value ?? null, metric)}</strong>
+                  <strong>
+                    {last?.mark}
+                    {format(last?.value ?? null, metric)}
+                  </strong>
                 </div>
                 <small>
                   {last ? elapsed(last.delta) + "後" : "期間内の計測なし"}
@@ -353,6 +387,7 @@ export function PostTrends({ reports }: { reports: Series[] | undefined }) {
                   const value = measure(row, metric);
                   return {
                     value,
+                    prefix: mark(row, metric),
                     reason: value === null ? missingReason(row, metric) : null,
                   };
                 });
@@ -360,7 +395,7 @@ export function PostTrends({ reports }: { reports: Series[] | undefined }) {
                 return (
                   <tr key={h}>
                     <th scope="row">{h} 時間</th>
-                    {cells.map(({ value: v, reason }, i) => (
+                    {cells.map(({ value: v, reason, prefix }, i) => (
                       <td key={i}>
                         {v !== null && max > 0 && (
                           <span
@@ -371,7 +406,10 @@ export function PostTrends({ reports }: { reports: Series[] | undefined }) {
                             }}
                           />
                         )}
-                        <b>{format(v, metric)}</b>
+                        <b>
+                          {prefix}
+                          {format(v, metric)}
+                        </b>
                         {reason && <small>{reason}</small>}
                       </td>
                     ))}

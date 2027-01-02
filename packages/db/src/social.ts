@@ -3,12 +3,14 @@ import { and, desc, eq, lte, gte, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import {
   publication,
+  manualRecord,
   sample,
   type Sample,
 } from "@business-console/contracts/social";
 import {
   socialAccounts as accounts,
   socialPosts as posts,
+  manualObservations as manual,
   socialSamples as samples,
 } from "./schema.ts";
 export type SocialAccount = typeof accounts.$inferSelect;
@@ -197,4 +199,52 @@ export function replaceXCredential(
     )
     .returning({ account: accounts.account })
     .get();
+}
+
+export async function manualHistory(db: D1Database, account: string) {
+  const rows = await drizzle(db)
+    .select()
+    .from(manual)
+    .where(eq(manual.account, account))
+    .orderBy(desc(manual.published), manual.at, manual.source);
+  return rows.map((row) => {
+    const values: unknown = JSON.parse(row.valuesJson);
+    return manualRecord.parse({ ...row, values });
+  });
+}
+
+export type ArchiveBatchRow = {
+  localId: number;
+  account: string;
+  post_id: string;
+  at: number;
+  published: number;
+  source: string;
+  resolution: string;
+  cells: string | null;
+  body: string | null;
+  url: string | null;
+  imported: number;
+};
+export async function pendingHistory(db: D1Database, kind: "api" | "manual") {
+  const store = drizzle(db);
+  if (kind === "manual")
+    return store.all<ArchiveBatchRow>(
+      sql`select rowid as localId,account,post_id,at,published,source,resolution,valuesJson as cells,title as body,'https://x.com/i/status/' || post_id as url,imported from social_manual where exported is null order by rowid limit 200`,
+    );
+  return store.all<ArchiveBatchRow>(
+    sql`select s.rowid as localId,p.account,p.post_id,s.at,p.published,'x_api' as source,'instant' as resolution,s.metrics as cells,p.text as body,p.url,s.at as imported from social_samples s join social_posts p on p.id=s.id where s.exported is null and p.post_id is not null and p.published is not null order by s.rowid limit 200`,
+  );
+}
+export async function markHistory(
+  db: D1Database,
+  kind: "api" | "manual",
+  batch: ArchiveBatchRow[],
+) {
+  const ids = JSON.stringify(batch.map((r) => r.localId));
+  const table = kind === "manual" ? manual : samples;
+  await drizzle(db)
+    .update(table)
+    .set({ exported: Date.now() })
+    .where(sql`rowid in (select value from json_each(${ids}))`);
 }

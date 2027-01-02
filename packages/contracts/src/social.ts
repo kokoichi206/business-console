@@ -101,3 +101,23 @@ export function checkpoint(
       row.at - time <= (hours <= 24 ? 5 : 30) * 60000,
   );
 }
+
+export const manualMetrics = z.record(
+  z.string(),
+  z.object({
+    value: z.int().nonnegative(),
+    raw: z.string(),
+    precision: z.enum(["rounded", "exact"]),
+    unit: z.string(),
+  }),
+);
+export const manualRecord = z.object({
+  title: z.string().nullish(),
+  post_id: xId,
+  published: z.int(),
+  at: z.int(),
+  source: z.enum(["x_analytics", "x_public"]),
+  resolution: z.enum(["hour", "minute", "instant"]),
+  values: manualMetrics,
+});
+export type ManualRecord = z.infer<typeof manualRecord>;
