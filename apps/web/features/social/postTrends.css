@@ -1,0 +1,186 @@
+.post-board {
+  margin-bottom: 24px;
+}
+.post-board a,
+.post-picker summary {
+  color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.post-board label,
+.post-trends label {
+  padding: 4px 0;
+  border: 0;
+  min-width: 0;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+}
+.post-board select,
+.post-trends select {
+  max-width: 100%;
+  background-color: var(--bg);
+}
+.post-picker {
+  border-block: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+.post-picker label {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  cursor: pointer;
+}
+.post-picker input,
+.trend-readout input {
+  accent-color: var(--action);
+}
+.post-picker input {
+  width: 18px;
+  height: 18px;
+}
+.post-picker span,
+.trend-legend summary {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.post-trends article {
+  margin: 14px 0;
+  padding: clamp(12px, 2vw, 24px);
+}
+.trend-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 12px;
+}
+.trend-legend > div {
+  min-width: 0;
+  padding: 12px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.trend-legend .line {
+  justify-content: flex-start;
+  gap: 12px;
+}
+.trend-letter {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  color: var(--bg);
+  font-weight: 700;
+  font-size: 0.84rem;
+}
+.trend-legend strong {
+  font-size: 1.55rem;
+  line-height: 1.3;
+}
+.trend-legend summary {
+  font-size: 0.94rem;
+}
+.trend-legend details p {
+  white-space: pre-wrap;
+}
+.trend-frame {
+  margin: 32px 22px 40px 64px;
+}
+.trend-plot {
+  height: clamp(185px, 28vw, 292px);
+  position: relative;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.bi .trend-plot svg {
+  max-width: none;
+  overflow: visible;
+  position: relative;
+}
+.trend-rule,
+.trend-tick,
+.trend-rule span {
+  position: absolute;
+  white-space: nowrap;
+  color: var(--hint);
+  font-size: 0.75rem;
+}
+.trend-rule {
+  width: 100%;
+  border-top: 1px dashed var(--line);
+}
+.trend-rule span {
+  right: calc(100% + 10px);
+  transform: translateY(-50%);
+}
+.trend-tick {
+  top: calc(100% + 10px);
+  transform: translateX(-50%);
+}
+.trend-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: var(--selected);
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+.trend-readout input {
+  min-width: 0;
+  flex: 1 1 150px;
+  max-width: 300px;
+}
+.trend-empty {
+  text-align: center;
+  padding: 28px;
+}
+.post-trends table {
+  border-collapse: collapse;
+  white-space: nowrap;
+}
+.post-trends th,
+.post-trends td {
+  position: relative;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.post-trends th:not(:first-child) {
+  text-align: right;
+}
+.trend-bar {
+  position: absolute;
+  right: 0;
+  top: 15%;
+  height: 70%;
+  border-radius: 4px;
+  opacity: 0.14;
+}
+.post-trends td b {
+  position: relative;
+  font-weight: 600;
+}
+@media (max-width: 540px) {
+  .post-trends .choice button {
+    padding-inline: 8px;
+  }
+  .trend-legend {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  }
+  .trend-legend > div {
+    padding: 8px;
+  }
+  .trend-legend strong {
+    font-size: 1.14rem;
+  }
+  .trend-tick:nth-of-type(even) {
+    display: none;
+  }
+  .trend-readout input {
+    max-width: none;
+  }
+}
