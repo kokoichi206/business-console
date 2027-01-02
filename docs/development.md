@@ -10,6 +10,7 @@
 | HTTP と定期取得 | [Hono のルート](../apps/api/app.ts)と [Worker の認証・スケジュール](../apps/api/index.ts) |
 | Web と API が共有する入力・応答の型 | [Zod スキーマ](../packages/contracts/src) |
 | D1 の保存と取得 | [クエリ](../packages/db/src)と[マイグレーション手順](../packages/db/README.md) |
+| 投稿予約と実績収集 | [投稿専用 MCP](publisher.md) と [Worker](../apps/api/social.ts) |
 | エージェントの読み取り権限 | [MCP ツール](../apps/agent/index.ts)と [Access ポリシー](../infra/terraform/main.tf) |
 
 ## 日付と時刻の境界
@@ -65,7 +66,7 @@ gh actions-lock --verify
 
 [配信スクリプト](../scripts/deploy.sh)は Terraform の削除や置き換えを含む計画を拒否します。実行サマリーには操作別件数だけを記録します。新しい Worker をアップロードし、必要な D1 更新が成功したらその版に切り替えます。続いてルートと Cron を反映し、未認証時の転送と稼働中のリビジョンを検査します。
 
-配信後は本人用の「全体」と「取り込み」を確認します。D1 の更新後に配信が失敗した場合、適用済みの SQL は残ります。[旧 Worker との互換性](../packages/db/README.md)を確認してください。
+配信後は本人用の「BI」と「取り込み」を確認します。D1 の更新後に配信が失敗した場合、適用済みの SQL は残ります。[旧 Worker との互換性](../packages/db/README.md)を確認してください。
 
 ## 本番環境の設定
 

@@ -8,7 +8,8 @@
     "./publications": "./src/publications.ts",
     "./site-events": "./src/siteEvents.ts",
     "./bi": "./src/bi.ts",
-    "./google": "./src/google.ts"
+    "./google": "./src/google.ts",
+    "./social": "./src/social.ts"
   },
   "dependencies": {
     "dayjs": "^1.11.23",

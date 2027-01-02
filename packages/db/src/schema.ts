@@ -1,3 +1,4 @@
+import type { Publication as SocialPublication } from "@business-console/contracts/social";
 import type { Publication } from "@business-console/contracts/publications";
 import type { JstDay, UtcTimestamp } from "@business-console/contracts/time";
 import type { Report } from "@business-console/contracts/google";
@@ -15,6 +16,8 @@ import {
   integer,
   real,
   primaryKey,
+  uniqueIndex,
+  index,
   foreignKey,
 } from "drizzle-orm/sqlite-core";
 
@@ -145,3 +148,54 @@ export const biRuns = sqliteTable("bi_runs", {
   rows: integer(),
   bytes: integer(),
 });
+
+export const socialAccounts = sqliteTable("social_accounts", {
+  account: text().primaryKey(),
+  name: text().notNull(),
+  organization: text().notNull(),
+  channel: text().notNull().unique(),
+  user: text().notNull().unique(),
+  credential: text().notNull(),
+  expires: text().notNull(),
+  xCredential: text(),
+  publish: integer({ mode: "boolean" }).notNull().default(false),
+  collect: integer({ mode: "boolean" }).notNull().default(false),
+});
+export const socialPosts = sqliteTable(
+  "social_posts",
+  {
+    id: text().primaryKey(),
+    account: text()
+      .notNull()
+      .references(() => socialAccounts.account),
+    external_key: text().notNull(),
+    fingerprint: text().notNull(),
+    created: integer().notNull(),
+    text: text().notNull(),
+    url: text(),
+    metadata: text({ mode: "json" }).notNull(),
+    scheduled: integer(),
+    published: integer(),
+    bufferId: text().unique(),
+    post_id: text().unique(),
+    status: text().$type<SocialPublication["status"]>().notNull(),
+    next: integer(),
+    failures: integer().notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex("social_key").on(t.account, t.external_key),
+    index("social_due").on(t.next),
+  ],
+);
+export const socialSamples = sqliteTable(
+  "social_samples",
+  {
+    id: text()
+      .notNull()
+      .references(() => socialPosts.id),
+    at: integer().notNull(),
+    metrics: text({ mode: "json" }),
+    error: text(),
+  },
+  (t) => [primaryKey({ columns: [t.id, t.at] })],
+);

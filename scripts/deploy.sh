@@ -33,7 +33,7 @@ jq --slurpfile outputs "$work/outputs" '
   $outputs[0] as $o |
   .d1_databases[0].database_id=$o.database.value |
   .routes=[{pattern:env.TF_VAR_hostname,custom_domain:true}] |
-  .vars={TEAM:env.ACCESS_TEAM, OWNER_AUD:$o.audiences.value.owner, AGENT_AUD:$o.audiences.value.agent, CLIENT_ID:$o.client_id.value, REVISION:env.GITHUB_SHA}
+  .vars={TEAM:env.ACCESS_TEAM, OWNER_AUD:$o.audiences.value.owner, AGENT_AUD:$o.audiences.value.agent, CLIENT_ID:$o.client_id.value, PUBLISHER_AUD:$o.audiences.value.publisher, PUBLISHER_ID:$o.publisher_client_id.value, REVISION:env.GITHUB_SHA}
 ' wrangler.json >.env.deploy.json
 wrangler=node_modules/.bin/wrangler
 WRANGLER_OUTPUT_FILE_PATH="$work/upload.jsonl" run_with_private_log upload "$wrangler" versions upload --tag "$GITHUB_SHA" --config .env.deploy.json
@@ -46,9 +46,11 @@ jq '{name, workers_dev, preview_urls, routes, triggers}' .env.deploy.json > "$wo
 run_with_private_log triggers "$wrangler" triggers deploy --config "$work/triggers.json"
 unset CLOUDFLARE_API_TOKEN
 jq -r '"CF-Access-Client-Id: "+.client_id.value,"CF-Access-Client-Secret: "+.client_secret.value' "$work/outputs" > "$work/headers"
+jq -r '"CF-Access-Client-Id: "+.publisher_client_id.value,"CF-Access-Client-Secret: "+.publisher_client_secret.value' "$work/outputs" > "$work/publisher-headers"
 for _ in {1..12}; do
   if [[ $(curl -s -o /dev/null -w '%{http_code}' "https://$TF_VAR_hostname/") == 302 ]] &&
-    curl -fs -H @"$work/headers" "https://$TF_VAR_hostname/agent/status" | jq -e '.revision==env.GITHUB_SHA' >/dev/null; then
+    curl -fs -H @"$work/headers" "https://$TF_VAR_hostname/agent/status" | jq -e '.revision==env.GITHUB_SHA' >/dev/null &&
+    curl -fs -H @"$work/publisher-headers" "https://$TF_VAR_hostname/publisher/accounts" | jq -e 'type=="array"' >/dev/null; then
     echo "Access と稼働中のリビジョンを確認しました"
     exit 0
   fi
